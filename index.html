@@ -1794,6 +1794,23 @@ async function renderPdfFromWindow(w, scale) {
   }
   return { bytes: new Uint8Array(pdf.output('arraybuffer')), pages: pageNo };
 }
+// 配車確認書と同時添付する P/O を iframe 経由で PDF 化する
+async function renderPdfFromHtml(bodyHtml, scale) {
+  const iframe = document.createElement('iframe');
+  iframe.style.cssText = 'position:fixed;left:-10000px;top:0;width:210mm;height:1px;border:none;';
+  document.body.appendChild(iframe);
+  try {
+    const iDoc = iframe.contentDocument || iframe.contentWindow.document;
+    iDoc.open();
+    iDoc.write('<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8">' + PRINT_CSS + '</head><body>' + bodyHtml + '</body></html>');
+    iDoc.close();
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    return await renderPdfFromWindow(iframe.contentWindow, scale);
+  } finally {
+    if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+  }
+}
+
 // 書類ウィンドウの「📎 PDF添付で下書き作成」ボタンから呼ばれる (window.opener 経由)
 async function createPdfDraftFromWindow(w) {
   const btn = w.document.getElementById('btn-pdfdraft');
@@ -1820,20 +1837,38 @@ async function createPdfDraftFromWindow(w) {
     if (pdf.bytes.length >= PDF_MAX_BYTES) {
       throw new Error('PDFが大きすぎます (' + Math.round(pdf.bytes.length / 1024) + ' KB)。従来の「📧 メール作成 (Outlook)」をご利用ください。');
     }
+    // P/O HTML が保存されていれば P/O PDF も生成して同時添付する
+    let poPdf = null;
+    if (ctx.poHtml) {
+      setBtn('⏳ P/O PDF作成中…', true);
+      for (const sc of PDF_SCALES) {
+        poPdf = await renderPdfFromHtml(ctx.poHtml, sc);
+        if (poPdf.bytes.length < PDF_MAX_BYTES) break;
+      }
+    }
     const toList = String(ctx.to || '').split(/[,;]/).map(function (e) { return e.trim(); }).filter(Boolean);
     const ccBase = String(ctx.cc || '').split(/[,;]/).map(function (e) { return e.trim(); }).filter(Boolean);
     const ccList = ['rcp@leenearcorp.com'].concat(ccBase).filter(function (v, i, a) { return v && a.indexOf(v) === i; });
+    const attachments = [{
+      '@odata.type': '#microsoft.graph.fileAttachment',
+      name: (ctx.fileName || ctx.docName || '書類') + '.pdf',
+      contentType: 'application/pdf',
+      contentBytes: pdfBytesToB64(pdf.bytes)
+    }];
+    if (poPdf) {
+      attachments.push({
+        '@odata.type': '#microsoft.graph.fileAttachment',
+        name: (ctx.poFileName || 'PO') + '.pdf',
+        contentType: 'application/pdf',
+        contentBytes: pdfBytesToB64(poPdf.bytes)
+      });
+    }
     const msg = {
       subject: ctx.subject || '(件名なし)',
       body: { contentType: 'Text', content: ctx.body || '' },
       toRecipients: toList.map(function (a) { return { emailAddress: { address: a } }; }),
       ccRecipients: ccList.map(function (a) { return { emailAddress: { address: a } }; }),
-      attachments: [{
-        '@odata.type': '#microsoft.graph.fileAttachment',
-        name: (ctx.fileName || ctx.docName || '書類') + '.pdf',
-        contentType: 'application/pdf',
-        contentBytes: pdfBytesToB64(pdf.bytes)
-      }]
+      attachments: attachments
     };
     const res = await fetch('https://graph.microsoft.com/v1.0/me/messages', {
       method: 'POST',
@@ -1847,7 +1882,10 @@ async function createPdfDraftFromWindow(w) {
     const draft = await res.json();
     ctx.draftLink = draft.webLink || '';
     ctx.busy = false;
-    setBtn(ctx.draftLink ? '✅ 下書き作成済 (クリックで開く)' : '✅ 下書きを作成しました (Outlook の下書きフォルダ)', !ctx.draftLink);
+    const doneLabel = poPdf
+      ? (ctx.draftLink ? '✅ 下書き作成済 — 配車確認書+P/O 2件添付 (クリックで開く)' : '✅ 下書きを作成しました — 配車確認書+P/O 2件添付')
+      : (ctx.draftLink ? '✅ 下書き作成済 (クリックで開く)' : '✅ 下書きを作成しました (Outlook の下書きフォルダ)');
+    setBtn(doneLabel, !ctx.draftLink);
   } catch (e) {
     ctx.busy = false;
     setBtn('📎 PDF添付で下書き作成', false);
@@ -1891,6 +1929,7 @@ function printDoc(html, mailTo='', mailCc='', mailSubject='', mailBody='', docNa
       '<button class="btn-close" onclick="window.close()">✕ 閉じる</button>' +
     '</div>' + html + '</body></html>');
   w.document.close();
+  return w;
 }
 
 // Graph API: Outlook ドラフト作成
@@ -2708,7 +2747,15 @@ function printHaishaDoc(uid) {
   const body = makeHaishaMailBody(r.grp);
   const drayShort = (r.grp.dray?.short || r.grp.drayName || '').slice(0,8);
   const fileName = `${bkg?.cr49f_booking_no||'BKG'}_${drayShort}_配車確認書`;
-  printDoc(buildHaishaHtml(r.grp), to, cc, subj, body, '配車確認書', fileName);
+  const w = printDoc(buildHaishaHtml(r.grp), to, cc, subj, body, '配車確認書', fileName);
+  // P/O を同時添付するため PDF_CTX に P/O HTML を追加保存
+  if (w) {
+    const ctx = PDF_CTX.get(w);
+    if (ctx) {
+      ctx.poHtml = buildPoHtml(r.grp);
+      ctx.poFileName = `${bkg?.cr49f_booking_no||'BKG'}_${drayShort}_PO`.replace(/[\/\\?%*:|"<>]/g, '_');
+    }
+  }
 }
 function printPoDoc(uid) {
   const r = getDrayGrpByUid(uid); if (!r) return;
@@ -3110,8 +3157,8 @@ async function startTool() {
 LEENAI.init({
   sys: 'B-03',
   name: 'P/O 発注ツール',
-  version: '3.7',
-  date: '2026-10-08',
+  version: '3.8',
+  date: '2026-10-15',
   desc: 'P/O 発注・搬入票・通関依頼・スケジュール統合ツール',
   onReady: startTool,
   redirectUri: 'https://mhlee205.github.io/PO_TOOL/',
