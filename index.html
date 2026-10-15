@@ -488,68 +488,10 @@ const OTSUNAKA_KEN = {
   'NAGOYA':'セイユー商事', 'HAKATA':'住友倉庫九州', 'SENDAI':'NX仙台塩竈港運',
 };
 
-// ── DRAY MASTER 46件内蔵 ──
-// ── 品目 日本語名マスター (17行固定 — crcf9_item_japan フィールド代替) ──
-const ITEM_JA_MAP = {
-  'JOMG':'雑誌', 'JONP':'新聞', 'JOCC':'段ボール',
-  'JKGB':'食袋・雑袋', 'JMC':'牛乳パック', 'JSOP':'込頁',
-  'JHMP':'ハードミックス', 'JKCB':'クラフトキャリアボード',
-  'JBBC':'台紙', 'JOINP':'残紙', 'JOIMG':'チラシ',
-  'PAPER CORE':'紙管', 'SHREDDER':'シュレッダー',
-  'FUC':'古着', '63B':'アルミ Bサッシ',
-  'KGB-B':'雑袋(ビニール袋付き)', 'BKP-A':'BKP-A'
-};
-
-const DRAY_MASTER_BY_GUID = {
-  'F60FDAF6-74AD-F011-BBD3-000D3A513B56':{id:'46',short:'門司港運',name:'門司港運株式会社',person:'田中',tel:'093-861-9445',fax:'093-332-0273'},
-  '255B16C8-B65B-F011-BEC2-000D3A786F70':{id:'5',short:'明邦運送',name:'明邦運送',person:'佐久川',tel:'098-861-9341',fax:'098-861-9342'},
-  '275B16C8-B65B-F011-BEC2-000D3A786F70':{id:'6',short:'明邦運送(20ft)',name:'明邦運送',person:'佐久川',tel:'098-861-9341',fax:'098-861-9342'},
-  '285B16C8-B65B-F011-BEC2-000D3A786F70':{id:'10',short:'住友倉庫',name:'住友倉庫',person:'池尻',tel:'092-281-2033',fax:'092-291-9710'},
-  '2C5B16C8-B65B-F011-BEC2-000D3A786F70':{id:'11',short:'ぺがさす',name:'ぺがさす物流株式会社',person:'中村',tel:'06-6629-8361',fax:'06-6629-8362'},
-  '2E5B16C8-B65B-F011-BEC2-000D3A786F70':{id:'12',short:'鈴与',name:'鈴与株式会社',person:'中野',tel:'',fax:''},
-  '2F5B16C8-B65B-F011-BEC2-000D3A786F70':{id:'13',short:'アサヒ',name:'株式会社アサヒ',person:'吹塚',tel:'048-934-7452',fax:'048-934-7453'},
-  '325B16C8-B65B-F011-BEC2-000D3A786F70':{id:'15',short:'IT',name:'株式会社ITトレーディング',person:'飯島',tel:'03-6451-4557',fax:'03-6735-4996'},
-  '345B16C8-B65B-F011-BEC2-000D3A786F70':{id:'17',short:'神原',name:'神原ロジスティクス株式会社',person:'片岡',tel:'084-981-1723',fax:'084-981-3667'},
-  '385B16C8-B65B-F011-BEC2-000D3A786F70':{id:'19',short:'飯野港運',name:'飯野港運株式会社',person:'吉田',tel:'0773-75-5371',fax:'0773-75-5681'},
-  '395B16C8-B65B-F011-BEC2-000D3A786F70':{id:'21',short:'C&D',name:'有限会社C&D',person:'呉屋',tel:'098-987-8380',fax:'098-987-8381'},
-  '3B5B16C8-B65B-F011-BEC2-000D3A786F70':{id:'26',short:'セイユー',name:'セイユー商事株式会社',person:'三宅',tel:'052-212-8985',fax:'052-212-8986'},
-  '3C5B16C8-B65B-F011-BEC2-000D3A786F70':{id:'27',short:'住和港運',name:'住和港運株式会社',person:'平野',tel:'06-6583-5573',fax:'06-6582-2676'},
-  '3E5B16C8-B65B-F011-BEC2-000D3A786F70':{id:'28',short:'日通高田',name:'日本通運株式会社',person:'小田嶋',tel:'025-544-5765',fax:''},
-  '405B16C8-B65B-F011-BEC2-000D3A786F70':{id:'29',short:'国際コンテナ',name:'国際コンテナ輸送株式会社京浜支店',person:'丸山',tel:'03-5492-8020',fax:'03-3790-1295'},
-  '415B16C8-B65B-F011-BEC2-000D3A786F70':{id:'31',short:'SEALAND',name:'',person:'',tel:'',fax:''},
-  '435B16C8-B65B-F011-BEC2-000D3A786F70':{id:'37',short:'中谷興運',name:'中谷興運株式会社',person:'伊丹',tel:'086-522-7600',fax:'086-522-6631'},
-  '485B16C8-B65B-F011-BEC2-000D3A786F70':{id:'40',short:'日正運輸',name:'日正運輸株式会社',person:'小倉',tel:'03-3762-9016',fax:'03-3762-9023'},
-  '495B16C8-B65B-F011-BEC2-000D3A786F70':{id:'41',short:'日新運輸',name:'日新運輸株式会社',person:'朴 化源',tel:'03-5843-7320',fax:''},
-  '4A5B16C8-B65B-F011-BEC2-000D3A786F70':{id:'42',short:'昭和陸運',name:'昭和陸運株式会社',person:'名楽',tel:'084-940-0201',fax:'084-941-7922'},
-  '4C5B16C8-B65B-F011-BEC2-000D3A786F70':{id:'44',short:'貴社ドレー',name:'',person:'',tel:'',fax:''},
-  '4CE5BDC2-B65B-F011-BEC2-6045BD62E122':{id:'1',short:'山勝',name:'株式会社山勝ロジスティックス',person:'関根',tel:'045-264-8601',fax:'045-264-8621'},
-  '4DE5BDC2-B65B-F011-BEC2-6045BD62E122':{id:'2',short:'リトルウィング',name:'リトルウィング',person:'濱川',tel:'098-943-5162',fax:'098-943-5163'},
-  '8353CEC8-B65B-F011-BEC2-6045BD62E122':{id:'3',short:'池谷',name:'池谷運送株式会社',person:'堀越',tel:'04-7156-6077',fax:'050-4462-1127'},
-  '8553CEC8-B65B-F011-BEC2-6045BD62E122':{id:'7',short:'金沢港運',name:'金沢港運',person:'木下',tel:'076-238-5932',fax:'076-238-5937'},
-  '8853CEC8-B65B-F011-BEC2-6045BD62E122':{id:'8',short:'SS荷役',name:'株式会社SS荷役',person:'杉本',tel:'03-6404-8024',fax:'03-6404-9669'},
-  '8B53CEC8-B65B-F011-BEC2-6045BD62E122':{id:'9',short:'イーストライン',name:'イーストライン株式会社',person:'劉',tel:'03-6908-6335',fax:'03-6369-3661'},
-  '9053CEC8-B65B-F011-BEC2-6045BD62E122':{id:'14',short:'今井',name:'今井商運株式会社',person:'中山',tel:'048-792-0313',fax:'048-792-0314'},
-  '9353CEC8-B65B-F011-BEC2-6045BD62E122':{id:'16',short:'愛知海運',name:'愛知海運株式会社',person:'角田',tel:'052-651-3213',fax:'052-653-6052'},
-  '9453CEC8-B65B-F011-BEC2-6045BD62E122':{id:'18',short:'高松商運',name:'高松商運株式会社',person:'平山',tel:'087-822-5184',fax:'087-851-0234'},
-  '9553CEC8-B65B-F011-BEC2-6045BD62E122':{id:'20',short:'IS transport',name:'株式会社IS transport',person:'高橋',tel:'0297-44-5780',fax:'0297-44-5781'},
-  '9653CEC8-B65B-F011-BEC2-6045BD62E122':{id:'22',short:'三角海運',name:'三角海運株式会社',person:'村上',tel:'096-329-3311',fax:'096-329-3312'},
-  '9753CEC8-B65B-F011-BEC2-6045BD62E122':{id:'23',short:'山昭運輸',name:'山昭運輸株式会社',person:'土屋',tel:'045-625-6563',fax:'045-625-6551'},
-  '9953CEC8-B65B-F011-BEC2-6045BD62E122':{id:'24',short:'日本小樽',name:'日本通運株式会社小樽支店',person:'富永',tel:'0133-74-8844',fax:''},
-  '9A53CEC8-B65B-F011-BEC2-6045BD62E122':{id:'25',short:'日本コンテナ',name:'日本コンテナ輸送株式会社京浜支店',person:'小倉',tel:'03-3790-1421',fax:''},
-  '9B53CEC8-B65B-F011-BEC2-6045BD62E122':{id:'30',short:'門菱港運',name:'門菱港運株式会社',person:'古賀',tel:'093-321-8332',fax:'093-331-8547'},
-  '9C53CEC8-B65B-F011-BEC2-6045BD62E122':{id:'32',short:'LOTOS',name:'LOTOS OSAKA',person:'荒巻',tel:'06-6624-9404',fax:'06-6624-9405'},
-  '9D53CEC8-B65B-F011-BEC2-6045BD62E122':{id:'33',short:'塩竈港運',name:'NX仙台塩竈港運 株式会社',person:'大森',tel:'022-259-9847',fax:'022-259-4987'},
-  '9E53CEC8-B65B-F011-BEC2-6045BD62E122':{id:'34',short:'明邦運送(国内)',name:'明邦運送(国内)',person:'佐久川',tel:'098-861-9341',fax:'098-861-9342'},
-  '9F53CEC8-B65B-F011-BEC2-6045BD62E122':{id:'35',short:'東方国際物流',name:'東方国際物流株式会社',person:'北村',tel:'03-5843-7133',fax:'03-5843-7134'},
-  'A053CEC8-B65B-F011-BEC2-6045BD62E122':{id:'36',short:'KCスカイ',name:'株式会社KCスカイ物流',person:'近澤',tel:'02-9289-3655',fax:'02-9289-3695'},
-  'A153CEC8-B65B-F011-BEC2-6045BD62E122':{id:'38',short:'栗林商会',name:'株式会社栗林商会',person:'',tel:'',fax:''},
-  'A353CEC8-B65B-F011-BEC2-6045BD62E122':{id:'39',short:'大運',name:'株式会社大運',person:'丹',tel:'03-5733-6973',fax:'03-5733-6974'},
-  'A653CEC8-B65B-F011-BEC2-6045BD62E122':{id:'43',short:'東京急送',name:'株式会社東京急送',person:'加曽利',tel:'03-3878-5611',fax:'03-3878-4150'},
-  '5B41440C-A11D-F111-8341-7C1E522440DD':{id:'47',short:'ヴェリオス',name:'株式会社ヴェリオス',person:'',tel:'06-6629-8361',fax:'06-6629-8362'},
-  'AEF0FD98-FE6C-F011-B4CC-7C1E524B9DC5':{id:'45',short:'日通水島',name:'日本通運株式会社 水島海運支店',person:'竹部',tel:'086-523-0203',fax:'086-523-0404'},
-};
-const DRAY_MASTER_BY_ID = {};
-Object.values(DRAY_MASTER_BY_GUID).forEach(d => { DRAY_MASTER_BY_ID[String(d.id)] = d; });
+// ── 品目 日本語名マスター / ドレーマスター (v3.9: コード内蔵削除 → loadExcelFromSharePoint でマスターから生成) ──
+const ITEM_JA_MAP = {};         // hscode マスター item_ja から生成
+const DRAY_MASTER_BY_GUID = {}; // dray マスターから生成
+const DRAY_MASTER_BY_ID   = {}; // 同上
 
 // ══════════════════════════════════════════
 // 共有 STATE
@@ -706,9 +648,18 @@ async function loadExcelFromSharePoint() {
     var pkItems   = results[4];
     var stItems   = results[5];
 
-    /* hscode → S.hscodeMap */
+    /* hscode → S.hscodeMap (空HS は格納しない) + ITEM_JA_MAP アダプター */
     S.hscodeMap = {};
-    (hsItems||[]).forEach(function(r){ if(r.item_code) S.hscodeMap[r.item_code.trim()] = r.hs_code||''; });
+    (hsItems||[]).forEach(function(r){
+      var code = (r.item_code||'').trim();
+      if(!code) return;
+      if(r.hs_code && r.hs_code.trim()) S.hscodeMap[code] = r.hs_code.trim();
+    });
+    Object.keys(ITEM_JA_MAP).forEach(function(k){ delete ITEM_JA_MAP[k]; });
+    (hsItems||[]).forEach(function(r){
+      var code = (r.item_code||'').trim();
+      if(code && r.item_ja && !ITEM_JA_MAP[code]) ITEM_JA_MAP[code] = r.item_ja;
+    });
 
     /* forwarder → S.forwarderList (엑셀 열 이름으로 복원 — v3.4 乙仲選択が使用) */
     S.forwarderList = (fwdItems||[]).map(function(r){
@@ -721,9 +672,18 @@ async function loadExcelFromSharePoint() {
     S.plantAddrMap = {};
     (addrItems||[]).forEach(function(r){ var p=(r.plant||'').trim(); if(p) S.plantAddrMap[p]={packer_name:r.packer_name||'',address:r.address||''}; });
 
-    /* dray → S.drayMailMap */
+    /* dray → S.drayMailMap + DRAY_MASTER_BY_GUID / DRAY_MASTER_BY_ID アダプター */
     S.drayMailMap = {};
     (drayItems||[]).forEach(function(r){ var k=(r.short||'').trim(); if(k) S.drayMailMap[k]={to:r.to||'',cc:r.cc||''}; });
+    Object.keys(DRAY_MASTER_BY_GUID).forEach(function(k){ delete DRAY_MASTER_BY_GUID[k]; });
+    Object.keys(DRAY_MASTER_BY_ID).forEach(function(k){ delete DRAY_MASTER_BY_ID[k]; });
+    (drayItems||[]).forEach(function(r){
+      var guid = (r.guid||'').trim().toUpperCase();
+      if(!guid) return;
+      var obj = {id:r.id||'', short:r.short||'', name:r.name||'', person:r.contact||'', tel:r.tel||'', fax:r.fax||''};
+      DRAY_MASTER_BY_GUID[guid] = obj;
+      if(r.id) DRAY_MASTER_BY_ID[String(r.id)] = obj;
+    });
 
     /* packer_mail → S.packerMailMap */
     S.packerMailMap = {};
@@ -1518,7 +1478,7 @@ function renderResultB() {
   }).join('');
   document.getElementById('hsListB').innerHTML=Object.entries(b.itemGroups).map(([code,ig])=>`
     <div class="hs-item">
-      <span class="hs-code">${S.hscodeMap[code]||'未登録'}</span>
+      <span class="hs-code">${S.hscodeMap[code]||'マスター入力必要'}</span>
       <span class="hs-name">${ig.ja||code}</span>
       <span class="hs-ct">× ${ig.ct}本</span>
     </div>`).join('');
@@ -1549,7 +1509,7 @@ function generateMailB() {
     const packerLines=Object.entries(b.plantGroups).map(([pl,pg])=>{
       const info=S.plantAddrMap[pl]||{}; return `作業場所     : ${pl}：${info.address||'住所未登録'} X ${pg.ct}本`;
     }).join('\n');
-    const hsLines=Object.entries(b.itemGroups).map(([code,ig])=>`HS CODE      : ${S.hscodeMap[code]||'未登録'}　${ig.ja||code} X ${ig.ct}本`).join('\n');
+    const hsLines=Object.entries(b.itemGroups).map(([code,ig])=>`HS CODE      : ${S.hscodeMap[code]||'マスター入力必要'}　${ig.ja||code} X ${ig.ct}本`).join('\n');
     body=`${fwdName}\n${tantou}\n\nいつも大変お世話になっております。\n新規通関依頼をさせていただきます。\n\nBOOKING NO.  : ${b.bkgNo}\nI/V NO       : ${b.ivNo}\n船名         : ${b.shipName}\n船社         : ${b.carrier}\nCUT          : ${b.cyCut}\nETD          : ${b.etd}\nPOL          : ${b.pol}\nCY搬入先     : ${b.delivLoc||'（要入力）'}\nCT本数       : 40HQ X ${b.totalCt}\n${packerLines}\n${hsLines}\n\nご確認していただけますようお願いいたします。\n以上、よろしくお願いいたします。\n\n${sig}\n${company}\n\n${notice}`;
   } else if (b.format===FORMAT_N) {
     subject=`新規輸出通関依頼（BKG#${b.bkgNo}, CUT ${cutShort}）`;
@@ -1557,7 +1517,7 @@ function generateMailB() {
       const info=S.plantAddrMap[pl]||{}; const items=Object.entries(pg.items).map(([,ig])=>ig.ja).join('/');
       return `${pl}：${info.address||'住所未登録'}　${items}×${pg.ct}C`;
     }).join('\n');
-    const hsLine=Object.entries(b.itemGroups).map(([code,ig])=>`${S.hscodeMap[code]||'未登録'}　${ig.ja} × ${ig.ct}本`).join('\n');
+    const hsLine=Object.entries(b.itemGroups).map(([code,ig])=>`${S.hscodeMap[code]||'マスター入力必要'}　${ig.ja} × ${ig.ct}本`).join('\n');
     body=`${fwdName}\n${tantou}\n\nいつもお世話になっております。\n下記の通り、新規通関依頼をさせていただきます。\n\nBOOKING NO. ${b.bkgNo}\nI/V NO      ${b.ivNo}\n船名        ${b.shipName}\n船社        ${b.carrier}\nOPEN        ${stripYear(b.cyOpen)}\nCUT         ${cutShort}\nETD         ${stripYear(b.etd)}\nPOL         ${b.pol}\nPOD         ${b.pod}\nCT 本数     40HC × ${b.totalCt}\nHS CODE     ${hsLine}\n\n＜作業場所＞\n${packerLines}\n\n何卒よろしくお願い申し上げます。\n\n${sig}\n${company}\n\n${notice}`;
   } else {
     const itemCodes=Object.keys(b.itemGroups).join(', ');
@@ -1565,7 +1525,7 @@ function generateMailB() {
     const packerLines=Object.entries(b.plantGroups).map(([pl,pg])=>{
       const info=S.plantAddrMap[pl]||{}; return `${pl}：${info.address||'住所未登録'} X ${pg.ct}本`;
     }).join('\n');
-    const hsLines=Object.entries(b.itemGroups).map(([code,ig])=>`${ig.ja}   ${S.hscodeMap[code]||'未登録'}   ${ig.ct}本`).join('\n');
+    const hsLines=Object.entries(b.itemGroups).map(([code,ig])=>`${ig.ja}   ${S.hscodeMap[code]||'マスター入力必要'}   ${ig.ct}本`).join('\n');
     body=`${fwdName}\n${tantou}\n\nいつも大変お世話になっております。\n新規通関依頼をさせていただきます。\n\nBKG NO.    ${b.bkgNo}\nI/V NO     ${b.ivNo}\n船名       ${b.shipName}\n船社       ${b.carrier}\nOPEN       ${stripYear(b.cyOpen)}\nCUT        ${cutShort}\nETD        ${stripYear(b.etd)}\nPOL        ${b.pol}\nPOD        ${b.pod}\nCT本数     40HQ × ${b.totalCt}本\n\n■ 品目・HSコード\nDESCRIPTION     HS CODE         本数\n${hsLines}\n\n■ 作業場所\n${packerLines}\n\nご確認の程よろしくお願いいたします。\n以上、よろしくお願いいたします。\n\n${sig}\n${company}\n\n${notice}`;
   }
 
@@ -3157,7 +3117,7 @@ async function startTool() {
 LEENAI.init({
   sys: 'B-03',
   name: 'P/O 発注ツール',
-  version: '3.8',
+  version: '3.9',
   date: '2026-10-15',
   desc: 'P/O 発注・搬入票・通関依頼・スケジュール統合ツール',
   onReady: startTool,
