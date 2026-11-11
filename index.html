@@ -376,6 +376,7 @@ body{font-family:'Segoe UI','Noto Sans JP',sans-serif;background:var(--bg);color
             <thead><tr><th>Packer (営業所)</th><th>住所</th><th style="text-align:right;">CT数</th></tr></thead>
             <tbody id="packerBodyB"></tbody>
           </table>
+          <div id="wpBoxB" style="margin-top:10px;"></div>
         </div>
         <div>
           <div class="section-title">HS CODE</div>
@@ -484,7 +485,7 @@ const DB_STORE  = 'settings';
 const DV_URL       = 'https://orgde512c6f.crm7.dynamics.com';
 const DV_API       = `${DV_URL}/api/data/v9.2`;
 const OTSUNAKA_KEN = {
-  'OSAKA':'ぺがさす物流', 'KOBE':'ぺがさす物流',
+  'OSAKA':'ヴェリオス', 'KOBE':'ヴェリオス',   // v3.10: 旧社名 ぺがさす物流 → ヴェリオス
   'NAGOYA':'セイユー商事', 'HAKATA':'住友倉庫九州', 'SENDAI':'NX仙台塩竈港運',
 };
 
@@ -509,6 +510,9 @@ const S = {
   hscodeMap: {},
   forwarderList: [],
   plantAddrMap: {},
+  polPrefs: {},            // v3.10: POL → 対象都道府県 (マスター pol_staff)
+  allPackerPlants: null,   // v3.10: COMPASS 営業所 (通関依頼の作業場所判定用、ページで 1 回)
+  allPackerCodes: null,    // v3.10: COMPASS 業者コード (営業所コードの綴り違い判定用)
   drayMailMap: {},     // M_DRAY_MAIL: 업체명(short) → {to, cc}
   packerMailMap: {},   // M_PACKER_MAIL: 사명 → {to, to2, cc, payment}
   // 탭 A (Dataverse)
@@ -665,7 +669,8 @@ async function loadExcelFromSharePoint() {
     S.forwarderList = (fwdItems||[]).map(function(r){
       return {'POL':r.pol||'','CARRIER':r.carrier||'','乙仲名':r.name||'',
               'TO (メイン)':r.to_main||'','TO (サブ)':r.to_sub||'','CC':r.cc||'',
-              '確認状況':r.status||'','担当者名':r.contact||''};
+              '確認状況':r.status||'','担当者名':r.contact||'',
+              '件名分け': r.drayage_split===true || String(r.drayage_split||'').toLowerCase()==='true'};   // v3.10
     });
 
     /* packer_addr → S.plantAddrMap */
@@ -694,6 +699,17 @@ async function loadExcelFromSharePoint() {
       return {code:r.code||'',ja:r.name_ja||'',en:r.name_en||'',email:r.email||'',tel:r.tel||'+81-3-3528-9850',fax:r.fax||'+81-3-3528-9851'};
     });
     if(stList.length){ S.staffList=stList; buildStaffSelector(S.staffList); tryAutoSelectStaff(); tryAutoSelectStaff(); }
+
+    /* pol_staff → S.polPrefs (v3.10: 通関依頼の作業場所「同じ地域」判定。読めなくても他は動く) */
+    S.polPrefs = {};
+    try {
+      var polItems = await LEENAI.master.get('pol_staff');
+      (polItems||[]).forEach(function(r){
+        var p = String(r.pol||'').trim().toUpperCase();
+        var v = String(r.prefs||'').split(/[;；,、\/\s]+/).map(function(x){ return x.trim(); }).filter(Boolean);
+        if(p && p !== '*' && v.length) S.polPrefs[p] = v;
+      });
+    } catch(ePol) { console.warn('pol_staff マスター読込失敗 (地域判定なしで動作):', ePol.message); }
 
     var drayCount = Object.keys(S.drayMailMap).length;
     var pkCount   = Object.keys(S.packerMailMap).length;
@@ -1348,7 +1364,7 @@ async function searchBkgB() {
     const ctRes = await dvGet(
       `crcf9_container_informations?$filter=_crcf9_booking_id_value eq ${bkgGuid}` +
       `&$select=crcf9_container_informationid,crcf9_container_no,crcf9_type,crcf9_incoterms,` +
-      `crcf9_work_date,crcf9_work_time,_crcf9_parker_plant_id_value,` +
+      `crcf9_work_date,crcf9_work_time,_crcf9_parker_plant_id_value,_crcf9_dray_id_value,` +
       `_crcf9_item_id_value,_crcf9_purchase_contract_id_value`
     );
     const cts = (ctRes.value || []).filter(r => r.crcf9_incoterms !== '国内転売');
@@ -1380,7 +1396,7 @@ async function searchBkgB() {
     const pkGuids=[...new Set(Object.values(bPcMap).map(p=>p['_cr49f_packer_id_value']).filter(Boolean))];
     const bPkMap={};
     await Promise.all(pkGuids.map(async g => {
-      try { const d=await dvGet(`cr49f_packers(${g})?$select=cr49f_packer_name`);
+      try { const d=await dvGet(`cr49f_packers(${g})?$select=cr49f_packer,cr49f_packer_name,cr49f_packer_address`);
         bPkMap[g.toUpperCase()]=d; } catch {}
     }));
 
@@ -1395,17 +1411,169 @@ async function searchBkgB() {
       const pcg = bPcMap[(ct['_crcf9_purchase_contract_id_value']||'').toUpperCase()];
       const pkg = bPkMap[(pcg?.['_cr49f_packer_id_value']||'').toUpperCase()];
       ct._packerName = pkg?.cr49f_packer_name || '';
+      ct._packerCode = pkg?.cr49f_packer || '';             // v3.10
+      ct._packerAddr = pkg?.cr49f_packer_address || '';     // v3.10
+      const dGuid = (ct['_crcf9_dray_id_value']||'').toUpperCase();
+      const dFmt  = ct['_crcf9_dray_id_value@OData.Community.Display.V1.FormattedValue'] || '';
+      const dm    = DRAY_MASTER_BY_GUID[dGuid] || DRAY_MASTER_BY_ID[dFmt] || null;
+      ct._drayName = dm ? (dm.name || dm.short) : '';      // v3.10: 乙仲 = ドレー の判定用
     }
 
-    // 6. 結果構築
-    buildResultBFromDV(bkg, carrierName||'', polName||'', podName||'', cts);
+    // 6. 作業場所 (メールに書く 1 か所) を決める (v3.10)
+    showLoading('作業場所を確認中...');
+    let wp;
+    try { wp = await resolveWorkPlaceB(cts, polName||''); }
+    catch(eWp) { console.warn('作業場所の判定に失敗:', eWp.message); wp = {name: cts[0]?._packerName||'', address:'', source:'none', cands:[]}; }
+
+    // 7. 結果構築
+    buildResultBFromDV(bkg, carrierName||'', polName||'', podName||'', cts, wp);
 
   } catch(e) {
     showSearchAlert('エラー: '+e.message,'err'); console.error(e);
   } finally { hideLoading(); }
 }
 
-function buildResultBFromDV(bkg, carrier, pol, pod, cts) {
+// ══════════════════════════════════════════
+// ── 通関依頼: メールに書く作業場所 (1 か所) — v3.10 ──
+// 1 ブッキングに業者が複数あっても、確認できる 1 か所 (業者名 + 住所) だけを書く。
+// 順序: ① COMPASS の営業所 (住所あり) → ② 同じ地域の営業所が 1 か所 → ③ 同じ地域の Packer 住所 (その業者に同じ地域の営業所がない場合)
+//       → ④ 候補から選択 (画面) / 候補もなければ住所の手入力
+// 「同じ地域」 = マスター pol_staff の 対象都道府県 (prefs)。未設定の POL は ②③ を行わない (候補はすべて表示)
+// ══════════════════════════════════════════
+// 住所の都道府県。COMPASS には都道府県を省いた住所 (「大阪市…」「横浜市…」など) があるため、政令指定都市名などからも判定する (地理情報の固定表)
+const CITY_PREF = {
+  '札幌市':'北海道', '仙台市':'宮城県', 'さいたま市':'埼玉県', '千葉市':'千葉県', '横浜市':'神奈川県', '川崎市':'神奈川県',
+  '相模原市':'神奈川県', '新潟市':'新潟県', '静岡市':'静岡県', '浜松市':'静岡県', '名古屋市':'愛知県', '京都市':'京都府',
+  '大阪市':'大阪府', '堺市':'大阪府', '神戸市':'兵庫県', '尼崎市':'兵庫県', '岡山市':'岡山県', '広島市':'広島県',
+  '北九州市':'福岡県', '福岡市':'福岡県', '熊本市':'熊本県'
+};
+function prefOf(addr) {
+  const a = String(addr || '').replace(/^[\s\u3000]*(\u3012?\s*\d{3}-?\d{4})?[\s\u3000]*/, '');
+  const m = a.match(/^(\u6771\u4eac\u90fd|\u5317\u6d77\u9053|\u4eac\u90fd\u5e9c|\u5927\u962a\u5e9c|.{2,3}\u770c)/);
+  if (m) return m[1];
+  for (const c in CITY_PREF) { if (a.startsWith(c)) return CITY_PREF[c]; }
+  if (/^\u6771\u4eac/.test(a)) return '\u6771\u4eac\u90fd';   // 「東京」で始まる (都の抜け)
+  return '';
+}
+function normPackerCode(c) { return String(c || '').toUpperCase().replace(/[_\s]/g, ''); }
+// 営業所表の業者コードは文字 (lookup ではない) で、業者表と綴りが違うものがある (DOC-Z-06 §5-15)
+// → ① 正規化 (大文字・「_」と空白を除く) して完全一致
+//   ② どの業者コードとも完全一致しない営業所コード (例: SHIZAIKAIHATSU) だけ、前方一致 (5 文字以上) で業者に付ける
+function plantsOfPacker(code, all, pkCodes) {
+  const c = normPackerCode(code);
+  if (!c) return [];
+  const known = pkCodes || new Set();
+  return (all || []).filter(p => {
+    const x = normPackerCode(p.crcf9_packer_id);
+    if (!x) return false;
+    if (x === c) return true;
+    return !known.has(x) && x.length >= 5 && c.length >= 5 && (x.startsWith(c) || c.startsWith(x));
+  });
+}
+async function dvGetAll(path) {
+  const rows = [];
+  for (let guard = 0; path && guard < 20; guard++) {
+    const d = await dvGet(path);
+    rows.push(...(d.value || []));
+    const nl = d['@odata.nextLink'] || '';
+    path = nl ? nl.substring(nl.indexOf('/api/data/v9.2/') + '/api/data/v9.2/'.length) : '';
+  }
+  return rows;
+}
+async function loadAllPackerPlants() {
+  if (S.allPackerPlants) return S.allPackerPlants;
+  const [plants, packers] = await Promise.all([
+    dvGetAll('crcf9_packer_plants?$select=crcf9_packer_id,crcf9_plant,crcf9_plant_address&$filter=statecode eq 0'),
+    dvGetAll('cr49f_packers?$select=cr49f_packer'),
+  ]);
+  S.allPackerCodes = new Set(packers.map(p => normPackerCode(p.cr49f_packer)).filter(Boolean));
+  S.allPackerPlants = plants;
+  return plants;
+}
+async function resolveWorkPlaceB(cts, pol) {
+  // 業者 (Packer) ごとにまとめ、本数の多い順に確認する
+  const byPk = {};
+  (cts || []).forEach(ct => {
+    const k = ct._packerName || ct._plantName || '';
+    if (!byPk[k]) byPk[k] = { name: k, code: ct._packerCode || '', addr: ct._packerAddr || '', cts: [] };
+    byPk[k].cts.push(ct);
+  });
+  const pks = Object.values(byPk).sort((a, b) => b.cts.length - a.cts.length);
+  // ① COMPASS の営業所 (住所あり)
+  for (const pk of pks) {
+    const ct = pk.cts.find(c => c._plantName && c._plantAddr);
+    if (ct) return { name: pk.name || ct._plantName, address: ct._plantAddr, source: 'compass', cands: [] };
+  }
+  const prefs = S.polPrefs[String(pol || '').toUpperCase()] || [];
+  let all = [];
+  try { all = await loadAllPackerPlants(); } catch (e) { console.warn('営業所の取得に失敗:', e.message); }
+  const cands = [];
+  const inRegCount = {};
+  for (const pk of pks) {
+    const mine = plantsOfPacker(pk.code, all, S.allPackerCodes);
+    const inReg = prefs.length ? mine.filter(p => prefs.includes(prefOf(p.crcf9_plant_address))) : mine;
+    inRegCount[pk.name] = inReg.length;
+    // ② 同じ地域の営業所が 1 か所
+    if (prefs.length && inReg.length === 1 && inReg[0].crcf9_plant_address) {
+      return { name: pk.name, address: inReg[0].crcf9_plant_address, source: 'plant1', cands: [] };
+    }
+    inReg.forEach(p => { if (p.crcf9_plant_address) cands.push({ name: pk.name, plant: p.crcf9_plant || '', address: p.crcf9_plant_address }); });
+  }
+  // ③ 同じ地域の Packer 住所 (その業者に同じ地域の営業所がない場合だけ)
+  if (prefs.length) {
+    for (const pk of pks) {
+      if (!inRegCount[pk.name] && pk.addr && prefs.includes(prefOf(pk.addr))) {
+        return { name: pk.name, address: pk.addr, source: 'packer', cands: [] };
+      }
+    }
+  }
+  // ④ 選択 / 手入力
+  return { name: pks[0] ? pks[0].name : '', address: '', source: cands.length ? 'select' : 'none', cands };
+}
+function wpTextB() {
+  const w = (S.currentBkgB && S.currentBkgB.workPlace) || {};
+  const name = w.name || '(業者未設定)';
+  if (w.address) return `${name}：${w.address}`;
+  if (w.source === 'select') return `${name}：（作業場所を選択してください）`;
+  return `${name}：住所未登録`;
+}
+function renderWorkPlaceB() {
+  const box = document.getElementById('wpBoxB');
+  if (!box || !S.currentBkgB) return;
+  const w = S.currentBkgB.workPlace || {};
+  const label = { compass: 'COMPASS 営業所', plant1: '同じ地域の営業所', packer: '同じ地域の Packer 住所', selected: '選択', manual: '手入力' }[w.source] || '';
+  let html = '<div style="font-size:12px;color:var(--text2);margin-bottom:4px;">メールに記載する作業場所 (1 か所)</div>';
+  if (w.address && w.source !== 'manual') {
+    html += `<div style="color:var(--ok);font-weight:600;">✅ ${escH(w.name)}：${escH(w.address)} <small style="color:var(--text3);font-weight:400;">(${label})</small></div>`;
+  }
+  if ((w.cands || []).length && (w.source === 'select' || w.source === 'selected')) {
+    html += `<select id="wpSelectB" class="manual-input" style="width:100%;margin-top:6px;" onchange="selectWorkPlaceB(this.value)">` +
+      `<option value="">— 作業場所を選択 (同じ地域の営業所) —</option>` +
+      w.cands.map((c, i) => `<option value="${i}" ${w.pick === i ? 'selected' : ''}>${escH(c.name)} / ${escH(c.plant)}：${escH(c.address)}</option>`).join('') +
+      `</select>`;
+  }
+  if (w.source === 'none' || w.source === 'manual') {
+    html += `<div style="color:var(--warn);margin-top:4px;">⚠️ 確認できる住所がありません — 住所を入力するとメールに反映されます</div>` +
+      `<input id="wpInputB" class="manual-input" style="width:100%;margin-top:6px;" placeholder="作業場所の住所を入力" value="${escH(w.source === 'manual' ? w.address : '')}" oninput="inputWorkPlaceB(this.value)">`;
+  }
+  box.innerHTML = html;
+}
+function selectWorkPlaceB(v) {
+  const w = S.currentBkgB.workPlace;
+  const c = (w.cands || [])[Number(v)];
+  if (v === '' || !c) { w.pick = undefined; w.address = ''; w.source = 'select'; }
+  else { w.pick = Number(v); w.name = c.name; w.address = c.address; w.source = 'selected'; }
+  renderWorkPlaceB();
+  generateMailB();
+}
+function inputWorkPlaceB(v) {
+  const w = S.currentBkgB.workPlace;
+  w.address = String(v || '').trim();
+  w.source = 'manual';
+  generateMailB();
+}
+
+function buildResultBFromDV(bkg, carrier, pol, pod, cts, wp) {
   const bkgNo    = bkg.cr49f_booking_no         || '';
   const ivNo     = bkg.cr49f_invoice_no         || '';
   const shipName = bkg.cr49f_main_ship_name     || '';
@@ -1435,7 +1603,8 @@ function buildResultBFromDV(bkg, carrier, pol, pod, cts) {
 
   const fwds = getForwarders(pol, carrier);
   S.currentFwdIdx = 0;
-  S.currentBkgB = {bkgNo,ivNo,carrier,shipName,pol,pod,cyOpen,cyCut,etd,delivLoc,plantGroups,itemGroups,totalCt:cts.length,format,fwds};
+  S.currentBkgB = {bkgNo,ivNo,carrier,shipName,pol,pod,cyOpen,cyCut,etd,delivLoc,plantGroups,itemGroups,totalCt:cts.length,format,fwds,
+                   cts, workPlace: wp || {name:'', address:'', source:'none', cands:[]}};   // v3.10
   renderResultB();
   generateMailB();
   document.getElementById('resultAreaB').classList.remove('hidden');
@@ -1476,6 +1645,7 @@ function renderResultB() {
     const addr=pg.address||S.plantAddrMap[plant]?.address||`<span class="addr-missing">住所未登録</span>`;
     return `<tr><td>${escH(pg.packer_name)}<br><small style="color:var(--text2);">${escH(plant)}</small></td><td>${addr}</td><td style="text-align:right;"><span class="type-badge">${pg.ct}本</span></td></tr>`;
   }).join('');
+  renderWorkPlaceB();   // v3.10
   document.getElementById('hsListB').innerHTML=Object.entries(b.itemGroups).map(([code,ig])=>`
     <div class="hs-item">
       <span class="hs-code">${S.hscodeMap[code]||'マスター入力必要'}</span>
@@ -1502,31 +1672,39 @@ function generateMailB() {
   const company='株式会社リニア (Leenear Corporation)';
   const notice='このメールは担当者確認後に送信してください。\n\n✦ Powered by LEENAI Automation System';
   const cutShort=stripYear(b.cyCut);
+  // v3.10: 乙仲マスターの「件名分け」が ON の乙仲 (現在はヴェリオスのみ) — その乙仲がドレーも担当するコンテナがあれば 通関+ドレージ申請
+  const split   = !!(fwd && fwd['件名分け']);
+  const dCts    = split ? (b.cts||[]).filter(ct => ct._drayName && fwdNameMatch(ct._drayName, fwdName)) : [];
+  const drayage = split && dCts.length > 0;
+  const introOf = (def) => split ? (drayage ? '新規通関およびドレージの手配をお願いいたします。' : '新規通関依頼をさせていただきます（通関のみのご依頼です）。') : def;
+  const drayGroups = {};
+  dCts.forEach(ct => {
+    const nm = ct._plantName ? `${ct._packerName||''}（${ct._plantName}）` : (ct._packerName||'(業者未設定)');
+    const k = [nm, ct._plantAddr||ct._packerAddr||'', stripYear(fmtDate(ct.crcf9_work_date)), ct.crcf9_work_time||''].join('|');
+    drayGroups[k] = (drayGroups[k]||0) + 1;
+  });
+  const drayLines = Object.entries(drayGroups).map(([k,n]) => { const [nm,ad,dt,tm] = k.split('|'); return `${nm}：${ad||'住所未登録'}　${dt}${tm?' '+tm:''}　${n}本`; }).join('\n');
 
   let subject, body;
   if (b.format===FORMAT_A) {
-    subject=`新規通関依頼: BKG#${b.bkgNo}、CUT ${cutShort} (${b.pol} TO ${b.pod})`;
-    const packerLines=Object.entries(b.plantGroups).map(([pl,pg])=>{
-      const info=S.plantAddrMap[pl]||{}; return `作業場所     : ${pl}：${info.address||'住所未登録'} X ${pg.ct}本`;
-    }).join('\n');
+    subject=`${split ? (drayage ? '新規通関+ドレージ申請' : '新規通関依頼(通関のみ)') : '新規通関依頼'}: BKG#${b.bkgNo}、CUT ${cutShort} (${b.pol} TO ${b.pod})`;
+    const packerLines=`作業場所     : ${wpTextB()}`;   // v3.10: 1 か所 (業者名 + 住所)
+    const draySec=drayage ? `\nドレージ     : (${fwdName})\n${drayLines}` : '';
     const hsLines=Object.entries(b.itemGroups).map(([code,ig])=>`HS CODE      : ${S.hscodeMap[code]||'マスター入力必要'}　${ig.ja||code} X ${ig.ct}本`).join('\n');
-    body=`${fwdName}\n${tantou}\n\nいつも大変お世話になっております。\n新規通関依頼をさせていただきます。\n\nBOOKING NO.  : ${b.bkgNo}\nI/V NO       : ${b.ivNo}\n船名         : ${b.shipName}\n船社         : ${b.carrier}\nCUT          : ${b.cyCut}\nETD          : ${b.etd}\nPOL          : ${b.pol}\nCY搬入先     : ${b.delivLoc||'（要入力）'}\nCT本数       : 40HQ X ${b.totalCt}\n${packerLines}\n${hsLines}\n\nご確認していただけますようお願いいたします。\n以上、よろしくお願いいたします。\n\n${sig}\n${company}\n\n${notice}`;
+    body=`${fwdName}\n${tantou}\n\nいつも大変お世話になっております。\n${introOf('新規通関依頼をさせていただきます。')}\n\nBOOKING NO.  : ${b.bkgNo}\nI/V NO       : ${b.ivNo}\n船名         : ${b.shipName}\n船社         : ${b.carrier}\nCUT          : ${b.cyCut}\nETD          : ${b.etd}\nPOL          : ${b.pol}\nCY搬入先     : ${b.delivLoc||'（要入力）'}\nCT本数       : 40HQ X ${b.totalCt}\n${packerLines}${draySec}\n${hsLines}\n\nご確認していただけますようお願いいたします。\n以上、よろしくお願いいたします。\n\n${sig}\n${company}\n\n${notice}`;
   } else if (b.format===FORMAT_N) {
-    subject=`新規輸出通関依頼（BKG#${b.bkgNo}, CUT ${cutShort}）`;
-    const packerLines=Object.entries(b.plantGroups).map(([pl,pg])=>{
-      const info=S.plantAddrMap[pl]||{}; const items=Object.entries(pg.items).map(([,ig])=>ig.ja).join('/');
-      return `${pl}：${info.address||'住所未登録'}　${items}×${pg.ct}C`;
-    }).join('\n');
+    subject=`${split ? (drayage ? '新規輸出通関+ドレージ申請' : '新規輸出通関依頼(通関のみ)') : '新規輸出通関依頼'}（BKG#${b.bkgNo}, CUT ${cutShort}）`;
+    const packerLines=wpTextB();   // v3.10: 1 か所 (業者名 + 住所)
+    const draySec=drayage ? `\n\n＜ドレージ (${fwdName})＞\n${drayLines}` : '';
     const hsLine=Object.entries(b.itemGroups).map(([code,ig])=>`${S.hscodeMap[code]||'マスター入力必要'}　${ig.ja} × ${ig.ct}本`).join('\n');
-    body=`${fwdName}\n${tantou}\n\nいつもお世話になっております。\n下記の通り、新規通関依頼をさせていただきます。\n\nBOOKING NO. ${b.bkgNo}\nI/V NO      ${b.ivNo}\n船名        ${b.shipName}\n船社        ${b.carrier}\nOPEN        ${stripYear(b.cyOpen)}\nCUT         ${cutShort}\nETD         ${stripYear(b.etd)}\nPOL         ${b.pol}\nPOD         ${b.pod}\nCT 本数     40HC × ${b.totalCt}\nHS CODE     ${hsLine}\n\n＜作業場所＞\n${packerLines}\n\n何卒よろしくお願い申し上げます。\n\n${sig}\n${company}\n\n${notice}`;
+    body=`${fwdName}\n${tantou}\n\nいつもお世話になっております。\n${introOf('下記の通り、新規通関依頼をさせていただきます。')}\n\nBOOKING NO. ${b.bkgNo}\nI/V NO      ${b.ivNo}\n船名        ${b.shipName}\n船社        ${b.carrier}\nOPEN        ${stripYear(b.cyOpen)}\nCUT         ${cutShort}\nETD         ${stripYear(b.etd)}\nPOL         ${b.pol}\nPOD         ${b.pod}\nCT 本数     40HC × ${b.totalCt}\nHS CODE     ${hsLine}\n\n＜作業場所＞\n${packerLines}${draySec}\n\n何卒よろしくお願い申し上げます。\n\n${sig}\n${company}\n\n${notice}`;
   } else {
     const itemCodes=Object.keys(b.itemGroups).join(', ');
-    subject=`新規通関依頼:BKG#${b.bkgNo}, CUT${cutShort} (${b.pol} TO ${b.pod}, ${itemCodes})`;
-    const packerLines=Object.entries(b.plantGroups).map(([pl,pg])=>{
-      const info=S.plantAddrMap[pl]||{}; return `${pl}：${info.address||'住所未登録'} X ${pg.ct}本`;
-    }).join('\n');
+    subject=`${split ? (drayage ? '新規通関+ドレージ申請' : '新規通関依頼(通関のみ)') : '新規通関依頼'}:BKG#${b.bkgNo}, CUT${cutShort} (${b.pol} TO ${b.pod}, ${itemCodes})`;
+    const packerLines=wpTextB();   // v3.10: 1 か所 (業者名 + 住所)
+    const draySec=drayage ? `\n\n■ ドレージ (${fwdName})\n${drayLines}` : '';
     const hsLines=Object.entries(b.itemGroups).map(([code,ig])=>`${ig.ja}   ${S.hscodeMap[code]||'マスター入力必要'}   ${ig.ct}本`).join('\n');
-    body=`${fwdName}\n${tantou}\n\nいつも大変お世話になっております。\n新規通関依頼をさせていただきます。\n\nBKG NO.    ${b.bkgNo}\nI/V NO     ${b.ivNo}\n船名       ${b.shipName}\n船社       ${b.carrier}\nOPEN       ${stripYear(b.cyOpen)}\nCUT        ${cutShort}\nETD        ${stripYear(b.etd)}\nPOL        ${b.pol}\nPOD        ${b.pod}\nCT本数     40HQ × ${b.totalCt}本\n\n■ 品目・HSコード\nDESCRIPTION     HS CODE         本数\n${hsLines}\n\n■ 作業場所\n${packerLines}\n\nご確認の程よろしくお願いいたします。\n以上、よろしくお願いいたします。\n\n${sig}\n${company}\n\n${notice}`;
+    body=`${fwdName}\n${tantou}\n\nいつも大変お世話になっております。\n${introOf('新規通関依頼をさせていただきます。')}\n\nBKG NO.    ${b.bkgNo}\nI/V NO     ${b.ivNo}\n船名       ${b.shipName}\n船社       ${b.carrier}\nOPEN       ${stripYear(b.cyOpen)}\nCUT        ${cutShort}\nETD        ${stripYear(b.etd)}\nPOL        ${b.pol}\nPOD        ${b.pod}\nCT本数     40HQ × ${b.totalCt}本\n\n■ 品目・HSコード\nDESCRIPTION     HS CODE         本数\n${hsLines}\n\n■ 作業場所\n${packerLines}${draySec}\n\nご確認の程よろしくお願いいたします。\n以上、よろしくお願いいたします。\n\n${sig}\n${company}\n\n${notice}`;
   }
 
   document.getElementById('mailToB').textContent = toAddr||'（乙仲マスター未登録）';
@@ -2051,40 +2229,60 @@ function makeHaishaMailBody(grp) {
   ].filter((l,i,a)=>!(l===''&&a[i-1]==='')).join('\n');
 }
 
-function makeOkurijouMailBody(packerName, pkGrp) {
+// ── 送り状+搬入票 / ブッキング通知+搬入票 共通の BKG 情報ブロック (v3.10: 2 つのボタンで同じ内容) ──
+function makePkInfoBlock(pkGrp) {
   const bkg = S.currentBooking;
-  const pkMail = S.packerMailMap[packerName] || {};
-  const person = pkMail.person || 'ご担当者';
-  const staff = S.currentStaff;
-  const sig = staffSig();
-  const staffName = sig.name;
-  const pol = bkg?._pol || '';
-  const carrier = bkg?._carrier || '';
-  const mcy = (S.mcyMap||{})[pol]?.[carrier] || bkg?.crcf9_delivery_location || '';
-  const region   = (bkg?._region || '').toUpperCase();
-  const radiation = region === 'KOREA' ? '必要' : '不要';
-  const maxLoad   = region === 'KOREA' ? '正味 23MT 未満' : '正味 25MT 未満';
-  const bkgNo = bkg?.cr49f_booking_no || '';
   const shipName = bkg?.cr49f_main_ship_name || '';
-  const etd = bkg?.cr49f_etd ? fmtDate(bkg.cr49f_etd) : '';
-  let workDates = [], totalCt = 0;
-  if (pkGrp) {
-    workDates = [...new Set(Object.values(pkGrp.plants).flatMap(p=>p.cts).map(c=>fmtDate(c.crcf9_work_date)))].sort();
-    totalCt = Object.values(pkGrp.plants).flatMap(p=>p.cts).length;
-  }
-  const sep = '--------------------------------';
+  const carrier  = bkg?._carrier || '';
+  const pol      = bkg?._pol || '';
+  const pod      = bkg?._pod || '';
+  const bkgNo    = bkg?.cr49f_booking_no || '';
+  const cyOpen   = bkg?.cr49f_cy_open ? stripYear(fmtDate(bkg.cr49f_cy_open)) : '';
+  const cyCut    = bkg?.cr49f_cy_cut  ? stripYear(fmtDate(bkg.cr49f_cy_cut))  : '';
+  const etd      = bkg?.cr49f_etd     ? stripYear(fmtDate(bkg.cr49f_etd))     : '';
+  const mcy      = (S.mcyMap||{})[pol]?.[carrier] || bkg?.crcf9_delivery_location || '';
+  const cts = pkGrp ? Object.values(pkGrp.plants).flatMap(p => p.cts) : [];
+  const ctTypes = {}, items = {};
+  cts.forEach(ct => {
+    const t = ct.crcf9_type || '40HQ';
+    ctTypes[t] = (ctTypes[t] || 0) + 1;
+    const j = ct._itemJa || ct._itemCode || '';
+    if (j) items[j] = (items[j] || 0) + 1;
+  });
+  const ctLine   = Object.entries(ctTypes).map(([t,n]) => `${t} × ${n}`).join(' / ');
+  const itemLine = Object.entries(items).map(([j,n]) => `${j} × ${n}本`).join(' / ');
+  const workDates = [...new Set(cts.map(c => fmtDate(c.crcf9_work_date)).filter(Boolean))].sort().map(stripYear);
   function pw(s) { let w=0; for(const c of s) w+=c.codePointAt(0)>127?2:1; return w; }
   function pad(s, n) { const sp=n-pw(s); return s+' '.repeat(Math.max(0,sp)); }
   const W = 8;
   const infoRows = [
-    `  ${pad('BKG No.',W)} : ${bkgNo}`,
-    `  ${pad('本船名',W)} : ${shipName}`,
-    etd  ? `  ${pad('ETD',W)} : ${etd}`  : '',
-    pol  ? `  ${pad('POL',W)} : ${pol}`  : '',
-    mcy  ? `  ${pad('CY搬入先',W)} : ${mcy}`  : '',
-    workDates.length ? `  ${pad('作業日',W)} : ${workDates.join(' / ')}` : '',
-    totalCt  ? `  ${pad('本数',W)} : ${totalCt}本` : '',
+    `  ${pad('船名', W)} : ${shipName}`,
+    `  ${pad('船社', W)} : ${carrier}`,
+    cyOpen ? `  ${pad('OPEN', W)} : ${cyOpen}` : '',
+    cyCut  ? `  ${pad('CUT', W)} : ${cyCut}`   : '',
+    etd    ? `  ${pad('ETD', W)} : ${etd}`     : '',
+    pol    ? `  ${pad('POL', W)} : ${pol}`     : '',
+    pod    ? `  ${pad('POD', W)} : ${pod}`     : '',
+    mcy    ? `  ${pad('CY搬入先', W)} : ${mcy}` : '',
+    `  ${pad('BKG NO', W)} : ${bkgNo}`,
+    workDates.length ? `  ${pad('作業日', W)} : ${workDates.join(' / ')}` : '',
+    itemLine ? `  ${pad('品目', W)} : ${itemLine}` : '',
+    ctLine   ? `  ${pad('本数', W)} : ${ctLine}`   : '',
   ].filter(Boolean).join('\n');
+  const fwdPick = pickFwd(getForwarders(pol, carrier));   // v3.4: 選択 → COMPASS 登録 → 先頭
+  return { sep: '--------------------------------', infoRows, fwdName: fwdPick ? fwdPick['乙仲名'] : '' };
+}
+
+function makeOkurijouMailBody(packerName, pkGrp) {
+  const bkg = S.currentBooking;
+  const pkMail = S.packerMailMap[packerName] || {};
+  const person = pkMail.person || 'ご担当者';
+  const sig = staffSig();
+  const staffName = sig.name;
+  const region   = (bkg?._region || '').toUpperCase();
+  const radiation = region === 'KOREA' ? '必要' : '不要';
+  const maxLoad   = region === 'KOREA' ? '正味 23MT 未満' : '正味 25MT 未満';
+  const blk = makePkInfoBlock(pkGrp);   // v3.10: ブッキング通知と同じ内容
   return [
     packerName,
     `${person} 様`,
@@ -2095,7 +2293,9 @@ function makeOkurijouMailBody(packerName, pkGrp) {
     '以下の件、送り状と搬入票をご送付いたしますので、',
     'ご確認の上、どうぞよろしくお願いします。',
     '',
-    sep, infoRows, sep,
+    blk.sep, blk.infoRows, blk.sep,
+    '',
+    blk.fwdName ? `乙仲：${blk.fwdName}` : '',
     '',
     `放射線測定検査：${radiation}`,
     'バン詰め写真　：必要',
@@ -2119,50 +2319,15 @@ function makeBkgNoticeMailBody(packerName, pkGrp) {
   const bkg = S.currentBooking;
   const pkMail = S.packerMailMap[packerName] || {};
   const person   = pkMail.person || 'ご担当者';
-  const staff    = S.currentStaff;
   const sig      = staffSig();
   const staffName = sig.name;
-  const bkgNo    = bkg?.cr49f_booking_no || '';
-  const shipName = bkg?.cr49f_main_ship_name || '';
-  const carrier  = bkg?._carrier || '';
-  const pol      = bkg?._pol || '';
   const pod      = bkg?._pod || '';
-  const cyOpen   = bkg?.cr49f_cy_open ? stripYear(fmtDate(bkg.cr49f_cy_open)) : '';
-  const cyCut    = bkg?.cr49f_cy_cut  ? stripYear(fmtDate(bkg.cr49f_cy_cut))  : '';
-  const etd      = bkg?.cr49f_etd     ? stripYear(fmtDate(bkg.cr49f_etd))     : '';
   const region   = (bkg?._region || '').toUpperCase();
-  // コンテナタイプ × 本数
-  const ctTypes = {};
-  if (pkGrp) {
-    Object.values(pkGrp.plants).flatMap(p => p.cts).forEach(ct => {
-      const t = ct.crcf9_type || '40HQ';
-      ctTypes[t] = (ctTypes[t] || 0) + 1;
-    });
-  }
-  const ctLine = Object.entries(ctTypes).map(([t,n]) => `${t} × ${n}`).join(' / ');
-  // 乙仲
-  const fwdPick = pickFwd(getForwarders(pol, carrier));   // v3.4: 選択 → COMPASS 登録 → 先頭
-  const fwdName = fwdPick ? fwdPick['乙仲名'] : '';
   // 放射線測定検査 (韓国向けのみ必要)
   const radiation = region === 'KOREA' ? '必要' : '不要';
   // 積込み重量 (韓国向けのみ 23MT以下、それ以外は 25MT以下)
   const maxLoad = region === 'KOREA' ? '正味 23MT 未満' : '正味 25MT 未満';
-  // BKG情報 列揃え
-  function pw(s) { let w=0; for(const c of s) w+=c.codePointAt(0)>127?2:1; return w; }
-  function pad(s, n) { const sp=n-pw(s); return s+' '.repeat(Math.max(0,sp)); }
-  const W = 7;
-  const sep = '--------------------------------';
-  const infoRows = [
-    `  ${pad('船名',  W)} : ${shipName}`,
-    `  ${pad('船社',  W)} : ${carrier}`,
-    cyOpen ? `  ${pad('OPEN', W)} : ${cyOpen}` : '',
-    cyCut  ? `  ${pad('CUT',  W)} : ${cyCut}`  : '',
-    etd    ? `  ${pad('ETD',  W)} : ${etd}`    : '',
-    pol    ? `  ${pad('POL',  W)} : ${pol}`    : '',
-    pod    ? `  ${pad('POD',  W)} : ${pod}`    : '',
-    `  ${pad('BKG NO', W)} : ${bkgNo}`,
-    ctLine ? `  ${pad('本数',  W)} : ${ctLine}` : '',
-  ].filter(Boolean).join('\n');
+  const blk = makePkInfoBlock(pkGrp);   // v3.10: 送り状+搬入票と同じ内容
   const podText = pod ? `${pod}向け` : '';
   return [
     packerName,
@@ -2174,9 +2339,9 @@ function makeBkgNoticeMailBody(packerName, pkGrp) {
     `${podText}ブッキング情報をご案内いたします。`,
     'あわせて搬入票をご送付いたしますので、ご確認の上、どうぞよろしくお願いします。',
     '',
-    sep, infoRows, sep,
+    blk.sep, blk.infoRows, blk.sep,
     '',
-    fwdName ? `乙仲：${fwdName}` : '',
+    blk.fwdName ? `乙仲：${blk.fwdName}` : '',
     '',
     `放射線測定検査：${radiation}`,
     'バン詰め写真　：必要',
@@ -3117,8 +3282,8 @@ async function startTool() {
 LEENAI.init({
   sys: 'B-03',
   name: 'P/O 発注ツール',
-  version: '3.9',
-  date: '2026-10-15',
+  version: '3.10',
+  date: '2026-11-11',
   desc: 'P/O 発注・搬入票・通関依頼・スケジュール統合ツール',
   onReady: startTool,
   redirectUri: 'https://mhlee205.github.io/PO_TOOL/',
