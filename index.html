@@ -304,6 +304,7 @@ body{font-family:'Segoe UI','Noto Sans JP',sans-serif;background:var(--bg);color
     <div class="card">
       <div class="card-title"><span class="badge badge-ok">STEP 4A</span> ブッキング情報</div>
       <div class="info-grid" id="bkgInfoGrid"></div>
+      <div id="domBoxA"></div>
       <div class="manual-row">
         <div class="manual-group">
           <span class="manual-label">⚠️ 空コンテナ搬出場所 <small style="color:var(--text3)">(WEB申請後確定)</small></span>
@@ -361,6 +362,7 @@ body{font-family:'Segoe UI','Noto Sans JP',sans-serif;background:var(--bg);color
         <div>
           <div class="section-title">基本情報 &nbsp; <span id="formatTag"></span></div>
           <div class="info-grid" id="infoGridB"></div>
+          <div id="domBoxB"></div>
         </div>
         <div id="cySection">
           <div class="section-title">CY搬入先</div>
@@ -513,6 +515,8 @@ const S = {
   polPrefs: {},            // v3.10: POL → 対象都道府県 (マスター pol_staff)
   allPackerPlants: null,   // v3.10: COMPASS 営業所 (通関依頼の作業場所判定用、ページで 1 回)
   allPackerCodes: null,    // v3.10: COMPASS 業者コード (営業所コードの綴り違い判定用)
+  domResale: {},           // v3.11: 国内転売 — BKG 番号 → 販売先の 船社・POD・仕向国 (マスター domestic_resale)
+  domLists: null,          // v3.11: 国内転売 入力用の COMPASS 船社・POD 一覧
   drayMailMap: {},     // M_DRAY_MAIL: 업체명(short) → {to, cc}
   packerMailMap: {},   // M_PACKER_MAIL: 사명 → {to, to2, cc, payment}
   // 탭 A (Dataverse)
@@ -711,6 +715,19 @@ async function loadExcelFromSharePoint() {
       });
     } catch(ePol) { console.warn('pol_staff マスター読込失敗 (地域判定なしで動作):', ePol.message); }
 
+    /* domestic_resale → S.domResale (v3.11: 国内転売の販売先情報。180 日を過ぎた行は使わない。読めなくても他は動く) */
+    S.domResale = {};
+    try {
+      var drItems = await LEENAI.master.get('domestic_resale');
+      var drLimit = Date.now() - DOM_DAYS * 86400000;
+      (drItems||[]).forEach(function(r){
+        var tt = Date.parse(r.saved_at||'');
+        if (!isNaN(tt) && tt < drLimit) return;
+        var k = String(r.bkg_no||'').trim().toUpperCase();
+        if (k) S.domResale[k] = r;
+      });
+    } catch(eDr) { console.warn('domestic_resale マスター読込失敗 (国内転売の保存値なしで動作):', eDr.message); }
+
     var drayCount = Object.keys(S.drayMailMap).length;
     var pkCount   = Object.keys(S.packerMailMap).length;
 
@@ -823,6 +840,9 @@ async function searchBkgDV() {
     S.currentBooking._pol = polName||'(未取得)';
     S.currentBooking._pod = regionData.pod||'(未取得)';
     S.currentBooking._region = regionData.region||'';
+    // v3.11: 国内転売 — COMPASS の「国内転売」は書類・メールに出さず、販売先の 船社・POD・仕向国 (保存値) を使う
+    S.currentBooking._domestic = isDomesticResale(S.currentBooking._carrier, S.currentBooking._pod);
+    if (S.currentBooking._domestic) applyDomA();
 
     // S/I Port of Discharge 取得 (陸揚港用)
     const contractId = S.currentBooking['_cr49f_sale_contract_id_value'];
@@ -1035,6 +1055,8 @@ function renderResultA() {
       <div class="info-label">${l}</div>
       <div class="info-value ${c}">${v||'—'}</div>
     </div>`).join('');
+
+  renderDomBox('A');   // v3.11: 国内転売の入力欄
 
   // ドレーグループ
   const drayWrap = document.getElementById('drayGroups');
@@ -1426,11 +1448,129 @@ async function searchBkgB() {
     catch(eWp) { console.warn('作業場所の判定に失敗:', eWp.message); wp = {name: cts[0]?._packerName||'', address:'', source:'none', cands:[]}; }
 
     // 7. 結果構築
-    buildResultBFromDV(bkg, carrierName||'', polName||'', podName||'', cts, wp);
+    // v3.11: 国内転売 — 販売先の 船社・POD (保存値) を使う
+    bkg._domestic = isDomesticResale(carrierName||'', podName||'');
+    const domS = bkg._domestic ? (domSaved(bkg.cr49f_booking_no) || {}) : null;
+    buildResultBFromDV(bkg, domS ? (domS.carrier||'') : (carrierName||''), polName||'', domS ? (domS.pod||'') : (podName||''), cts, wp);
 
   } catch(e) {
     showSearchAlert('エラー: '+e.message,'err'); console.error(e);
   } finally { hideLoading(); }
+}
+
+// ══════════════════════════════════════════
+// ── 国内転売 — 販売先のブッキング情報 (v3.11) ──
+// COMPASS では 船社 = 「国内転売」, POD = 「国内転売」 (国 JAPAN) で登録される。BKG 番号・本船・OPEN/CUT/ETD は販売先の実際の値。
+// 書類・メールには当社が輸出者として販売先の 船社・POD を書く (形님決定 2026-11-12)。「国内転売」 は出さない。
+// 入力値は 共通マスター domestic_resale (SharePoint) に BKG 番号ごとに保存し、180 日を過ぎた行は自動削除する。
+// ══════════════════════════════════════════
+const DOM_MARK = '国内転売';
+const DOM_DAYS = 180;
+function isDomesticResale(carrier, pod) { return carrier === DOM_MARK || pod === DOM_MARK; }
+function domKey(bkgNo) { return String(bkgNo || '').trim().toUpperCase(); }
+function domSaved(bkgNo) { return S.domResale[domKey(bkgNo)] || null; }
+// 保存値をタブ A の BKG に反映 (未保存なら空欄 — 「国内転売」 は出さない)
+function applyDomA() {
+  const b = S.currentBooking;
+  if (!b || !b._domestic) return;
+  const s = domSaved(b.cr49f_booking_no) || {};
+  b._carrier = s.carrier || '';
+  b._pod     = s.pod || '';
+  b._region  = s.country || '';
+}
+// 保存値をタブ B に反映 (NAHA の乙仲は船社で決まるので選び直す)
+function applyDomB() {
+  const b = S.currentBkgB;
+  if (!b || !b.domestic) return;
+  const s = domSaved(b.bkgNo) || {};
+  b.carrier = s.carrier || '';
+  b.pod     = s.pod || '';
+  b.fwds = getForwarders(b.pol, b.carrier);
+  S.currentFwdIdx = 0;
+  renderResultB();
+  generateMailB();
+}
+// 入力用の一覧 (COMPASS の船社・仕向地マスター)。ページで 1 回だけ読む
+async function loadDomLists() {
+  if (S.domLists) return S.domLists;
+  const [ca, rg] = await Promise.all([
+    dvGetAll('crcf9_carriers?$select=crcf9_carrier'),
+    dvGetAll('cr49f_regions?$select=cr49f_pod,cr49f_region'),
+  ]);
+  S.domLists = {
+    carriers: [...new Set(ca.map(r => r.crcf9_carrier).filter(v => v && v !== DOM_MARK))].sort(),
+    pods: rg.filter(r => r.cr49f_pod && r.cr49f_pod !== DOM_MARK)
+            .map(r => ({ pod: r.cr49f_pod, region: r.cr49f_region || '' }))
+            .sort((a, b) => (a.region + ' ' + a.pod).localeCompare(b.region + ' ' + b.pod)),
+  };
+  return S.domLists;
+}
+function renderDomBox(tab) {
+  const box = document.getElementById('domBox' + tab);
+  if (!box) return;
+  const on = tab === 'A' ? !!(S.currentBooking && S.currentBooking._domestic) : !!(S.currentBkgB && S.currentBkgB.domestic);
+  if (!on) { box.innerHTML = ''; return; }
+  const bkgNo = tab === 'A' ? S.currentBooking.cr49f_booking_no : S.currentBkgB.bkgNo;
+  const s = domSaved(bkgNo);
+  const L = S.domLists;
+  let html = '<div style="margin-top:12px;padding:12px 14px;border:2px solid var(--warn);border-radius:8px;background:rgba(245,158,11,.08);">' +
+    '<div style="font-weight:700;margin-bottom:4px;">🏷️ 国内転売 — 販売先のブッキング情報</div>' +
+    '<div style="font-size:12px;color:var(--text2);margin-bottom:8px;">COMPASS では船社・POD が「国内転売」です。販売先の船社・POD を選んで保存すると、全ての書類・メールに反映されます (当社が輸出者として記載)。</div>';
+  if (!L) {
+    html += '<div style="font-size:12px;color:var(--text2);">船社・POD の一覧を読み込み中…</div></div>';
+    box.innerHTML = html;
+    loadDomLists().then(() => renderDomBox(tab)).catch(e => {
+      box.innerHTML = '<div style="margin-top:12px;color:var(--danger);">⚠️ 船社・POD の一覧を取得できませんでした (' + escH(e.message) + ')</div>';
+    });
+    return;
+  }
+  const opt = (v, label, cur) => `<option value="${escH(v)}" ${v === cur ? 'selected' : ''}>${escH(label)}</option>`;
+  const curC = s ? s.carrier : '', curP = s ? s.pod : '';
+  const cs = L.carriers.slice(); if (curC && !cs.includes(curC)) cs.unshift(curC);
+  const ps = L.pods.slice(); if (curP && !ps.some(p => p.pod === curP)) ps.unshift({ pod: curP, region: s.country || '' });
+  html += '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">' +
+    `<label style="font-size:12px;">船社 <select id="domCarrier${tab}" class="manual-input" style="min-width:170px;">` +
+      '<option value="">— 選択 —</option>' + cs.map(c => opt(c, c, curC)).join('') + '</select></label>' +
+    `<label style="font-size:12px;">POD <select id="domPod${tab}" class="manual-input" style="min-width:220px;">` +
+      '<option value="">— 選択 —</option>' + ps.map(p => opt(p.pod, p.pod + (p.region ? ' (' + p.region + ')' : ''), curP)).join('') + '</select></label>' +
+    `<button class="btn btn-sm" id="domSave${tab}" onclick="saveDom('${tab}')">💾 保存</button>` +
+    '</div>';
+  html += s
+    ? `<div id="domMsg${tab}" style="font-size:12px;margin-top:6px;color:var(--ok);">✅ 保存済み: ${escH(s.carrier)} / ${escH(s.pod)}${s.country ? ' (' + escH(s.country) + ')' : ''} — ${escH(s.saved_by || '')} ${escH(String(s.saved_at || '').slice(0, 10))} (保存から ${DOM_DAYS} 日後に自動削除)</div>`
+    : `<div id="domMsg${tab}" style="font-size:12px;margin-top:6px;color:var(--warn);">⚠️ 未入力 — 書類・メールの船社・POD は空欄です。放射線測定・積込み重量は KOREA 以外として扱われます。</div>`;
+  box.innerHTML = html + '</div>';
+}
+async function saveDom(tab) {
+  const bkgNo = tab === 'A' ? S.currentBooking.cr49f_booking_no : S.currentBkgB.bkgNo;
+  const carrier = (document.getElementById('domCarrier' + tab) || {}).value || '';
+  const podV = (document.getElementById('domPod' + tab) || {}).value || '';
+  const msg = document.getElementById('domMsg' + tab);
+  if (!carrier || !podV) { if (msg) { msg.style.color = 'var(--warn)'; msg.textContent = '⚠️ 船社と POD を選んでください'; } return; }
+  if (!LEENAI.master || typeof LEENAI.master.upsert !== 'function') {
+    if (msg) { msg.style.color = 'var(--danger)'; msg.textContent = '⚠️ 共通ファイルが古いため保存できません。Ctrl+F5 で再読み込みしてください'; }
+    return;
+  }
+  const p = ((S.domLists && S.domLists.pods) || []).find(x => x.pod === podV) || { pod: podV, region: '' };
+  const row = {
+    bkg_no: domKey(bkgNo), carrier, pod: p.pod, country: p.region,
+    saved_by: (LEENAI.user && LEENAI.user.name) || '',
+    saved_at: new Date().toLocaleString('sv', { timeZone: 'Asia/Tokyo' }).replace(' ', 'T') + '+09:00',
+  };
+  const btn = document.getElementById('domSave' + tab);
+  if (btn) btn.disabled = true;
+  try {
+    await LEENAI.master.upsert('domestic_resale', { bkg_no: row.bkg_no }, row,
+      { maxAgeDays: DOM_DAYS, dateField: 'saved_at', summary: `国内転売 ${row.bkg_no}: ${carrier} / ${p.pod}` });
+    S.domResale[row.bkg_no] = row;
+    // 同じ BKG を開いているタブすべてに反映
+    if (S.currentBooking && S.currentBooking._domestic && domKey(S.currentBooking.cr49f_booking_no) === row.bkg_no) { applyDomA(); renderResultA(); }
+    if (S.currentBkgB && S.currentBkgB.domestic && domKey(S.currentBkgB.bkgNo) === row.bkg_no) { applyDomB(); }
+    if (LEENAI.toast) LEENAI.toast('保存しました (国内転売 ' + row.bkg_no + ')', 'ok');
+  } catch (e) {
+    if (btn) btn.disabled = false;
+    const m = document.getElementById('domMsg' + tab);
+    if (m) { m.style.color = 'var(--danger)'; m.textContent = '⚠️ 保存できませんでした: ' + e.message; }
+  }
 }
 
 // ══════════════════════════════════════════
@@ -1604,7 +1744,8 @@ function buildResultBFromDV(bkg, carrier, pol, pod, cts, wp) {
   const fwds = getForwarders(pol, carrier);
   S.currentFwdIdx = 0;
   S.currentBkgB = {bkgNo,ivNo,carrier,shipName,pol,pod,cyOpen,cyCut,etd,delivLoc,plantGroups,itemGroups,totalCt:cts.length,format,fwds,
-                   cts, workPlace: wp || {name:'', address:'', source:'none', cands:[]}};   // v3.10
+                   cts, workPlace: wp || {name:'', address:'', source:'none', cands:[]},   // v3.10
+                   domestic: !!bkg._domestic};   // v3.11
   renderResultB();
   generateMailB();
   document.getElementById('resultAreaB').classList.remove('hidden');
@@ -1622,6 +1763,7 @@ function renderResultB() {
     ['船名',b.shipName,''],['OPEN',b.cyOpen,''],['CUT',b.cyCut,'warn'],
     ['ETD',b.etd,''],['POL',b.pol,''],['POD',b.pod,''],
   ].map(([l,v,c])=>`<div class="info-item"><span class="info-label">${l}</span><span class="info-value ${c}">${v||'—'}</span></div>`).join('');
+  renderDomBox('B');   // v3.11: 国内転売の入力欄
 
   const cySection=document.getElementById('cySection');
   if (b.format===FORMAT_A) {
@@ -3282,8 +3424,8 @@ async function startTool() {
 LEENAI.init({
   sys: 'B-03',
   name: 'P/O 発注ツール',
-  version: '3.10',
-  date: '2026-11-11',
+  version: '3.11',
+  date: '2026-11-12',
   desc: 'P/O 発注・搬入票・通関依頼・スケジュール統合ツール',
   onReady: startTool,
   redirectUri: 'https://mhlee205.github.io/PO_TOOL/',
