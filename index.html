@@ -517,6 +517,7 @@ const S = {
   allPackerCodes: null,    // v3.10: COMPASS 業者コード (営業所コードの綴り違い判定用)
   domResale: {},           // v3.11: 国内転売 — BKG 番号 → 販売先の 船社・POD・仕向国 (マスター domestic_resale)
   domLists: null,          // v3.11: 国内転売 入力用の COMPASS 船社・POD 一覧
+  sendToMap: {},           // v3.12: 業者コード|営業所 → 送付先 (マスター packer_addr の send_to)
   drayMailMap: {},     // M_DRAY_MAIL: 업체명(short) → {to, cc}
   packerMailMap: {},   // M_PACKER_MAIL: 사명 → {to, to2, cc, payment}
   // 탭 A (Dataverse)
@@ -680,6 +681,9 @@ async function loadExcelFromSharePoint() {
     /* packer_addr → S.plantAddrMap */
     S.plantAddrMap = {};
     (addrItems||[]).forEach(function(r){ var p=(r.plant||'').trim(); if(p) S.plantAddrMap[p]={packer_name:r.packer_name||'',address:r.address||''}; });
+    /* v3.12: 送付先 (直接連絡する会社) — 業者コード + 営業所 の組み合わせで持つ (同じ営業所名が別の業者にもあるため) */
+    S.sendToMap = {};
+    (addrItems||[]).forEach(function(r){ var st=String(r.send_to||'').trim(); if(st) S.sendToMap[sendToKey(r.packer_code, r.plant)] = st; });
 
     /* dray → S.drayMailMap + DRAY_MASTER_BY_GUID / DRAY_MASTER_BY_ID アダプター */
     S.drayMailMap = {};
@@ -938,6 +942,7 @@ async function searchBkgDV() {
       const pkGuid = (pcData?.['_cr49f_packer_id_value'] || '').toUpperCase();
       const pkData = pkGuid ? packerMap[pkGuid] : null;
       ct._packerName = pkData?.cr49f_packer_name || '';
+      ct._packerCode = pkData?.cr49f_packer || '';   // v3.12: 送付先の判定用
     }
 
     buildGroupsA();
@@ -953,6 +958,14 @@ async function searchBkgDV() {
     document.getElementById('searchBtn').disabled = false;
   }
 }
+
+// ── 送付先 (v3.12) ──
+// 営業所が別の会社として当社と直接やり取りする場合 (例: 東京紙パルプ交易 経由の 川鈴)、
+// その営業所のコンテナは送付先の会社宛に分ける (送り状・搬入票・ブッキング通知・P/O の宛先とメール)。
+// 判定は 購買契約の業者コード + 営業所 (同じ営業所名が別の業者にもある)。値はマスター packer_addr の send_to (形님決定 2026-11-13)
+function normPlantName(s) { return String(s || '').replace(/[\s\u3000]/g, '').replace(/\uff08/g, '(').replace(/\uff09/g, ')'); }
+function sendToKey(code, plant) { return String(code || '').trim().toUpperCase() + '|' + normPlantName(plant); }
+function sendToOf(code, plant) { return S.sendToMap[sendToKey(code, plant)] || ''; }
 
 // ── グルーピング (ドレー別 + Packer別 同時生成) ──
 function buildGroupsA() {
@@ -979,9 +992,11 @@ function buildGroupsA() {
     const plantName  = plant?.crcf9_plant  || '(営業所 未設定)';
     const packerCode = plant?.crcf9_plant  || '';  // Plant名をキーに
     const drayName   = dray?.name || dray?.short || '';
-    const packerFormal = ct._packerName
+    const packerBase = ct._packerName
       ? ct._packerName
       : plant ? (S.plantAddrMap[plantName]?.packer_name || plantName) : '(Packer 未設定)';
+    // v3.12: 送付先が指定された営業所は、その会社宛に分ける (他の営業所は従来どおり)
+    const packerFormal = (plant && sendToOf(ct._packerCode, plantName)) || packerBase;
 
     // ── ドレーグループキー ──
     let drayKey, drayType;
@@ -3424,8 +3439,8 @@ async function startTool() {
 LEENAI.init({
   sys: 'B-03',
   name: 'P/O 発注ツール',
-  version: '3.11',
-  date: '2026-11-12',
+  version: '3.12',
+  date: '2026-11-13',
   desc: 'P/O 発注・搬入票・通関依頼・スケジュール統合ツール',
   onReady: startTool,
   redirectUri: 'https://mhlee205.github.io/PO_TOOL/',
