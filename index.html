@@ -959,6 +959,11 @@ async function searchBkgDV() {
   }
 }
 
+// ── 仕向国別の最大積載量 (v3.13) ──
+// 韓国・台湾向けは 23MT、それ以外は 25MT (形님決定 2026-11-25)。搬入票・送り状・メール はすべてこの 1 か所で決める
+const LOAD_23MT_COUNTRIES = ['KOREA', 'TAIWAN'];
+function maxLoadMT(region) { return LOAD_23MT_COUNTRIES.includes(String(region || '').trim().toUpperCase()) ? 23 : 25; }
+
 // ── 送付先 (v3.12) ──
 // 営業所が別の会社として当社と直接やり取りする場合 (例: 東京紙パルプ交易 経由の 川鈴)、
 // その営業所のコンテナは送付先の会社宛に分ける (送り状・搬入票・ブッキング通知・P/O の宛先とメール)。
@@ -2347,7 +2352,7 @@ function makeHaishaMailBody(grp) {
   const totalCt = Object.values(grp.plants).flatMap(p=>p.cts).length;
   const region   = (bkg?._region || '').toUpperCase();
   const radiation = region === 'KOREA' ? '必要' : '不要';
-  const maxLoad   = region === 'KOREA' ? '正味 23MT 未満' : '正味 25MT 未満';
+  const maxLoad   = '正味 ' + maxLoadMT(region) + 'MT 未満';   // v3.13
   const bkgNo = bkg?.cr49f_booking_no || '';
   const shipName = bkg?.cr49f_main_ship_name || '';
   const sep = '--------------------------------';
@@ -2438,7 +2443,7 @@ function makeOkurijouMailBody(packerName, pkGrp) {
   const staffName = sig.name;
   const region   = (bkg?._region || '').toUpperCase();
   const radiation = region === 'KOREA' ? '必要' : '不要';
-  const maxLoad   = region === 'KOREA' ? '正味 23MT 未満' : '正味 25MT 未満';
+  const maxLoad   = '正味 ' + maxLoadMT(region) + 'MT 未満';   // v3.13
   const blk = makePkInfoBlock(pkGrp);   // v3.10: ブッキング通知と同じ内容
   return [
     packerName,
@@ -2482,8 +2487,8 @@ function makeBkgNoticeMailBody(packerName, pkGrp) {
   const region   = (bkg?._region || '').toUpperCase();
   // 放射線測定検査 (韓国向けのみ必要)
   const radiation = region === 'KOREA' ? '必要' : '不要';
-  // 積込み重量 (韓国向けのみ 23MT以下、それ以外は 25MT以下)
-  const maxLoad = region === 'KOREA' ? '正味 23MT 未満' : '正味 25MT 未満';
+  // 積込み重量 (v3.13: 仕向国で決める — maxLoadMT)
+  const maxLoad = '正味 ' + maxLoadMT(region) + 'MT 未満';
   const blk = makePkInfoBlock(pkGrp);   // v3.10: 送り状+搬入票と同じ内容
   const podText = pod ? `${pod}向け` : '';
   return [
@@ -2791,7 +2796,7 @@ function buildOkurijouHtml(pkGrp, packerName) {
       <tr><td>CY OPEN</td><td contenteditable="true">${fmtDate(bkg.cr49f_cy_open)}</td></tr>
       <tr><td>CY CUT</td><td contenteditable="true">${fmtDate(bkg.cr49f_cy_cut)}</td></tr>
     </table>
-    <div class="max-load">＊最大積載量 ${region==='KOREA'?'23MT':'25MT'}未満</div>
+    <div class="max-load">＊最大積載量 ${maxLoadMT(region)}MT未満</div>
   </div>
   <table class="main-table">
     <thead><tr>
@@ -2960,7 +2965,7 @@ function buildHannyuhyoHtml(pkGrp, packerName) {
       国交省届け出番号 JP-21-01-B-0-3826
     </div>
     <br>
-    <div style="font-size:13px;font-weight:bold;text-align:center;">最大積載量 ${region==='KOREA'?'23MT':'25MT'}未満</div>
+    <div style="font-size:13px;font-weight:bold;text-align:center;">最大積載量 ${maxLoadMT(region)}MT未満</div>
     <br>
     <table style="width:88%;margin:0 auto;border-collapse:collapse;border:1.5px solid #000;font-family:'Meiryo','MS PGothic',sans-serif;">
       <tr>
@@ -3439,8 +3444,8 @@ async function startTool() {
 LEENAI.init({
   sys: 'B-03',
   name: 'P/O 発注ツール',
-  version: '3.12',
-  date: '2026-11-13',
+  version: '3.13',
+  date: '2026-11-25',
   desc: 'P/O 発注・搬入票・通関依頼・スケジュール統合ツール',
   onReady: startTool,
   redirectUri: 'https://mhlee205.github.io/PO_TOOL/',
