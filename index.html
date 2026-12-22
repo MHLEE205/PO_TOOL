@@ -1947,7 +1947,6 @@ function generateMailB() {
   const company='株式会社リニア (Leenear Corporation)';
   const notice='このメールは担当者確認後に送信してください。\n\n✦ Powered by LEENAI Automation System';
   const cutShort=stripYear(b.cyCut);
-  const cutSubj=cutSubjStr(cutShort,b.cutAm);                  // v3.15: 件名 CUT 01/07 AM
   const cutBodyS=cutBodyStr(cutShort,b.cyCut,b.cutAm);        // v3.15: 本文 CUT 01/07(木) AM
   const cutBodyF=cutBodyStr(b.cyCut,b.cyCut,b.cutAm);
   // v3.10: 乙仲マスターの「件名分け」が ON の乙仲 (現在はヴェリオスのみ) — その乙仲がドレーも担当するコンテナがあれば 通関+ドレージ申請
@@ -1963,22 +1962,22 @@ function generateMailB() {
   });
   const drayLines = Object.entries(drayGroups).map(([k,n]) => { const [nm,ad,dt,tm] = k.split('|'); return `${nm}：${ad||'住所未登録'}　${dt}${tm?' '+tm:''}　${n}本`; }).join('\n');
 
-  let subject, body;
+  // v3.16: 件名は全フォーマット共通 — 新規通関のご依頼:BKG#ILN0052015673, CUT01/07AM (NAHA TO PUSAN, JONP)
+  const subjTitle = split ? (drayage ? '新規通関+ドレージのご依頼' : '新規通関のご依頼(通関のみ)') : '新規通関のご依頼';
+  const subjItems = Object.keys(b.itemGroups).join(', ');
+  const subject = `${subjTitle}:BKG#${b.bkgNo}, CUT${cutShort}${b.cutAm ? 'AM' : ''} (${b.pol} TO ${b.pod}${subjItems ? ', ' + subjItems : ''})`;
+  let body;
   if (b.format===FORMAT_A) {
-    subject=`${split ? (drayage ? '新規通関+ドレージ申請' : '新規通関依頼(通関のみ)') : '新規通関依頼'}: BKG#${b.bkgNo}、CUT ${cutSubj} (${b.pol} TO ${b.pod})`;
     const packerLines=`作業場所     : ${wpTextB()}`;   // v3.10: 1 か所 (業者名 + 住所)
     const draySec=drayage ? `\nドレージ     : (${fwdName})\n${drayLines}` : '';
     const hsLines=Object.entries(b.itemGroups).map(([code,ig])=>`HS CODE      : ${S.hscodeMap[code]||'マスター入力必要'}　${ig.ja||code} X ${ig.ct}本`).join('\n');
     body=`${fwdName}\n${tantou}\n\nいつも大変お世話になっております。\n${introOf('新規通関依頼をさせていただきます。')}\n\nBOOKING NO.  : ${b.bkgNo}\nI/V NO       : ${b.ivNo}\n船名         : ${b.shipName}\n船社         : ${b.carrier}\nCUT          : ${cutBodyF}\nETD          : ${b.etd}\nPOL          : ${b.pol}\nCY搬入先     : ${b.delivLoc||'（要入力）'}\nCT本数       : 40HQ X ${b.totalCt}\n${packerLines}${draySec}\n${hsLines}\n\nご確認していただけますようお願いいたします。\n以上、よろしくお願いいたします。\n\n${sig}\n${company}\n\n${notice}`;
   } else if (b.format===FORMAT_N) {
-    subject=`${split ? (drayage ? '新規輸出通関+ドレージ申請' : '新規輸出通関依頼(通関のみ)') : '新規輸出通関依頼'}（BKG#${b.bkgNo}, CUT ${cutSubj}）`;
     const packerLines=wpTextB();   // v3.10: 1 か所 (業者名 + 住所)
     const draySec=drayage ? `\n\n＜ドレージ (${fwdName})＞\n${drayLines}` : '';
     const hsLine=Object.entries(b.itemGroups).map(([code,ig])=>`${S.hscodeMap[code]||'マスター入力必要'}　${ig.ja} × ${ig.ct}本`).join('\n');
     body=`${fwdName}\n${tantou}\n\nいつもお世話になっております。\n${introOf('下記の通り、新規通関依頼をさせていただきます。')}\n\nBOOKING NO. ${b.bkgNo}\nI/V NO      ${b.ivNo}\n船名        ${b.shipName}\n船社        ${b.carrier}\nOPEN        ${stripYear(b.cyOpen)}\nCUT         ${cutBodyS}\nETD         ${stripYear(b.etd)}\nPOL         ${b.pol}\nPOD         ${b.pod}\nCT 本数     40HC × ${b.totalCt}\nHS CODE     ${hsLine}\n\n＜作業場所＞\n${packerLines}${draySec}\n\n何卒よろしくお願い申し上げます。\n\n${sig}\n${company}\n\n${notice}`;
   } else {
-    const itemCodes=Object.keys(b.itemGroups).join(', ');
-    subject=`${split ? (drayage ? '新規通関+ドレージ申請' : '新規通関依頼(通関のみ)') : '新規通関依頼'}:BKG#${b.bkgNo}, CUT${cutSubj} (${b.pol} TO ${b.pod}, ${itemCodes})`;
     const packerLines=wpTextB();   // v3.10: 1 か所 (業者名 + 住所)
     const draySec=drayage ? `\n\n■ ドレージ (${fwdName})\n${drayLines}` : '';
     const hsLines=Object.entries(b.itemGroups).map(([code,ig])=>`${ig.ja}   ${S.hscodeMap[code]||'マスター入力必要'}   ${ig.ct}本`).join('\n');
@@ -3560,7 +3559,7 @@ async function startTool() {
 LEENAI.init({
   sys: 'B-03',
   name: 'P/O 発注ツール',
-  version: '3.15',
+  version: '3.16',
   date: '2026-12-22',
   desc: 'P/O 発注・搬入票・通関依頼・スケジュール統合ツール',
   onReady: startTool,
