@@ -371,6 +371,7 @@ body{font-family:'Segoe UI','Noto Sans JP',sans-serif;background:var(--bg);color
         <div id="fwdSection">
           <div class="section-title">乙仲 — 送信先</div>
           <div class="forwarder-selector" id="fwdSelector"></div>
+          <div id="fwdNoteB" style="font-size:11px;color:var(--text3);margin-top:6px;"></div>
         </div>
         <div>
           <div class="section-title">作業場所 (CT合計: <span id="ctTotalB" style="color:var(--accent);font-weight:700;"></span> 本)</div>
@@ -533,6 +534,7 @@ const S = {
   // 탭 B (Excel)
   currentBkgB: null,
   currentFwdIdx: 0,
+  fwdManualB: false,       // v3.14: タブ B で乙仲を手動選択した
   fwdChoiceA: '',
   fwdCandsA: [],
   mailtoUrlB: '',
@@ -1266,13 +1268,35 @@ function excelDateShort(s) {
 }
 function stripYear(s){ return (s||'').replace(/^\d{4}\//,''); }
 
+// ── 乙仲の担当船社 (v3.14) ──
+// マスター (M_FORWARDER) の CARRIER 列 (例: ONE/EHIME/WAHNAI) を「/」で分け、BKG の船社名 (COMPASS) と照合する。
+// 英数字だけ・大文字にして比べる: 「EHIME OCEAN」は「EHIME」で始まるので一致、「HEUNG-A LINE」は「HEUNGA」と一致。
+// v3.13 までのコード内の固定判定 (ONE / それ以外) は廃止。MIYARABI は従来どおり ONE 扱い。
+const FWD_CARRIER_ALIAS = { MIYARABI: 'ONE' };
+function normCarrier(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+function fwdCarrierTokens(row) {
+  const raw = String((row && row.CARRIER) || '').trim();
+  if (!raw || /通関のみ|全船社|^ALL$/i.test(raw)) return [];   // 担当船社の指定なし
+  return raw.split(/[\/,、・;；\n]+/).map(normCarrier).filter(Boolean);
+}
+// true = 担当 / false = 担当外 / null = 判定しない (マスターに担当船社の指定なし、または船社が空)
+function fwdCarrierOk(row, carrier) {
+  const toks = fwdCarrierTokens(row);
+  const c = normCarrier(carrier);
+  if (!toks.length || !c) return null;
+  const words = String(carrier || '').toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean);
+  const alias = Object.keys(FWD_CARRIER_ALIAS).filter(k => c.includes(k)).map(k => FWD_CARRIER_ALIAS[k]);
+  return toks.some(t => c.startsWith(t) || words.includes(t) || alias.includes(t));
+}
+// POL の乙仲 (確認済み ✅) を全部返す。並び順: マスターで船社担当 → 指定なし → 担当外 (同じ区分の中は マスターの順)
+// 先頭 = マスターの担当船社から見た候補。COMPASS 登録の乙仲は pickFwdIdx で優先する。
 function getForwarders(pol, carrier) {
-  if (pol==='NAHA') {
-    const isOne = /^ONE|MIYARABI/i.test(carrier||'');
-    return S.forwarderList.filter(r => r.POL==='NAHA' && r['確認状況']==='✅' &&
-      (isOne ? (r.CARRIER||'').includes('ONE') : !(r.CARRIER||'').includes('ONE')));
-  }
-  return S.forwarderList.filter(r => r.POL===pol && r['確認状況']==='✅');
+  const rank = r => { const ok = fwdCarrierOk(r, carrier); return ok === true ? 0 : ok === null ? 1 : 2; };
+  return S.forwarderList
+    .filter(r => r.POL === pol && r['確認状況'] === '✅')
+    .map((r, i) => ({ r, i, k: rank(r) }))
+    .sort((a, b) => a.k - b.k || a.i - b.i)
+    .map(x => x.r);
 }
 
 // ── 乙仲 (P/O・搬入票 タブ) — v3.4 ──
@@ -1291,18 +1315,69 @@ function fwdMatchCompass(rowName) {
   const b = S.currentBooking || {};
   return fwdNameMatch(rowName, b._fwdCompass) || fwdNameMatch(rowName, b._fwdCompassCo);
 }
-function pickFwd(cands) {
-  if (!cands || !cands.length) return null;
-  if (S.fwdChoiceA) {
-    const m = cands.find(r => r['乙仲名'] === S.fwdChoiceA);
-    if (m) return m;
+// v3.14: タブ A・B 共通。優先順位: ① 画面で選んだ乙仲  ② COMPASS 登録の乙仲  ③ マスターの担当船社 (getForwarders の先頭)
+// comp = { name, company } (COMPASS の Booking に登録された乙仲)。戻り値は cands の番号 (-1 = 候補なし)
+function fwdMatchComp(rowName, comp) {
+  return !!comp && (fwdNameMatch(rowName, comp.name) || fwdNameMatch(rowName, comp.company));
+}
+function pickFwdIdx(cands, comp, choiceName) {
+  if (!cands || !cands.length) return -1;
+  if (choiceName) {
+    const i = cands.findIndex(r => r['乙仲名'] === choiceName);
+    if (i >= 0) return i;
   }
+  if (comp && (comp.name || comp.company)) {
+    const i = cands.findIndex(r => fwdMatchComp(r['乙仲名'], comp));
+    if (i >= 0) return i;
+  }
+  return 0;
+}
+function bkgFwdCompA() {
   const b = S.currentBooking || {};
-  if (b._fwdCompass || b._fwdCompassCo) {
-    const m = cands.find(r => fwdMatchCompass(r['乙仲名']));
-    if (m) return m;
+  return { name: b._fwdCompass || '', company: b._fwdCompassCo || '', error: b._fwdCompassErr || '' };
+}
+function pickFwd(cands) {
+  const i = pickFwdIdx(cands, bkgFwdCompA(), S.fwdChoiceA);
+  return i < 0 ? null : cands[i];
+}
+// v3.14: 乙仲の確認メッセージ (タブ A・B 共通)。COMPASS 登録の乙仲とマスターの担当船社が違うときは警告を出す。
+function fwdNoteHtml(cands, cur, comp, carrier, manual) {
+  const W = t => `<div style="color:var(--warn);font-weight:600;margin-top:4px;">⚠️ ${t}</div>`;
+  const I = t => `<div style="margin-top:4px;">${t}</div>`;
+  const cName = comp.name || comp.company || '';
+  const carTxt = carrier ? `「${escH(carrier)}」` : '(船社未登録)';
+  const masterOk = cands.filter(r => fwdCarrierOk(r, carrier) === true).map(r => '「' + escH(r['乙仲名']) + '」');
+  const carOf = r => escH(r.CARRIER || '指定なし');
+  const out = [];
+  if (comp.error) {
+    out.push(W(`COMPASS の乙仲を取得できませんでした (${escH(comp.error)}) — マスターの担当船社で選んでいます。違う場合は上のボタンで選択してください。`));
+  } else if (!cName) {
+    out.push(I(`COMPASS の Booking に乙仲の登録なし — マスターの担当船社 (船社 ${carTxt}) で選んでいます。違う場合は上のボタンで選択してください。`));
+  } else {
+    const compRow = cands.find(r => fwdMatchComp(r['乙仲名'], comp));
+    if (!compRow) {
+      out.push(W(`COMPASS 登録「${escH(cName)}」は乙仲マスター (M_FORWARDER) に見つかりません — マスターの担当船社で選んでいます。上のボタンで確認してください。`));
+    } else {
+      out.push(I(`COMPASS 登録: ${escH(cName)}` + (manual ? '' : ' (自動選択)')));
+      if (fwdCarrierOk(compRow, carrier) === false) {
+        out.push(W(`担当船社が違います: COMPASS 登録の乙仲「${escH(compRow['乙仲名'])}」は、マスターでは「${carOf(compRow)}」担当です (この BKG の船社 ${carTxt})。` +
+          (masterOk.length ? `マスターで ${carTxt} の担当は ${masterOk.join('・')} です。` : '') +
+          ' COMPASS またはマスターを確認してください。'));
+      }
+    }
   }
-  return cands[0];
+  if (cName === '' || comp.error) {
+    if (carrier && !masterOk.length && cands.some(r => fwdCarrierOk(r, carrier) === false)) {
+      out.push(W(`乙仲マスターに 船社 ${carTxt} の担当乙仲がありません — 上のボタンで選択してください。`));
+    }
+  }
+  if (manual && cur) {
+    out.push(I('手動選択中: ' + escH(cur['乙仲名'])));
+    if (fwdCarrierOk(cur, carrier) === false && !fwdMatchComp(cur['乙仲名'], comp)) {
+      out.push(W(`選択中の「${escH(cur['乙仲名'])}」は、マスターでは「${carOf(cur)}」担当です (この BKG の船社 ${carTxt})。`));
+    }
+  }
+  return out.join('');
 }
 // COMPASS の Booking に登録された乙仲 (ナビゲーション プロパティ cr49f_fowarder_id — 綴りは COMPASS のまま。E-05 と同じ $expand)。
 // ※ ルックアップの表示値 (FormattedValue) は乙仲マスターの crcf9_id (番号) なので使わない。名前は crcf9_forwarder / 会社名は crcf9_forwarder_company。
@@ -1344,21 +1419,11 @@ function paintFwdSelectorA() {
   if (!sel || !note) return;
   const cands = S.fwdCandsA || [];
   const bk = S.currentBooking || {};
-  const compass = bk._fwdCompass || bk._fwdCompassCo || '';
   const cur = pickFwd(cands);
   sel.innerHTML = cands.length
-    ? cands.map((r, i) => `<button class="fwd-btn ${cur && r['乙仲名'] === cur['乙仲名'] ? 'active' : ''}" onclick="selectFwdA(${i})">${escH(r['乙仲名'])}</button>`).join('')
+    ? cands.map((r, i) => `<button class="fwd-btn ${cur && r['乙仲名'] === cur['乙仲名'] ? 'active' : ''}" onclick="selectFwdA(${i})">${escH(r['乙仲名'])}${r.CARRIER ? ` <small style="font-weight:400;">(${escH(r.CARRIER)})</small>` : ''}</button>`).join('')
     : '<span style="color:var(--warn);">乙仲マスター未登録 (M_FORWARDER)</span>';
-  const manual = S.fwdChoiceA ? ' / 手動選択中' : '';
-  if (bk._fwdCompassErr) {
-    note.innerHTML = '⚠️ COMPASS の乙仲を取得できませんでした (' + escH(bk._fwdCompassErr) + ') — 先頭の候補を使用しています。違う場合は上のボタンで選択してください。' + manual;
-  } else if (!compass) {
-    note.innerHTML = 'COMPASS の Booking に乙仲の登録なし — 先頭の候補を使用しています。違う場合は上のボタンで選択してください。' + manual;
-  } else if (cands.some(r => fwdMatchCompass(r['乙仲名']))) {
-    note.innerHTML = 'COMPASS 登録: ' + escH(compass) + (S.fwdChoiceA ? manual : ' (自動選択)');
-  } else {
-    note.innerHTML = '⚠️ COMPASS 登録「' + escH(compass) + '」は M_FORWARDER に見つかりません。上のボタンで選択してください (現在は先頭の候補)。' + manual;
-  }
+  note.innerHTML = fwdNoteHtml(cands, cur, bkgFwdCompA(), bk._carrier || '', !!S.fwdChoiceA);   // v3.14
 }
 function selectFwdA(i) {
   const r = (S.fwdCandsA || [])[i];
@@ -1388,6 +1453,8 @@ async function searchBkgB() {
     if (!bkgRes.value?.length) { showSearchAlert('該当するBKGが見つかりません','err'); return; }
     const bkg = bkgRes.value[0];
     const bkgGuid = bkg.cr49f_bookingid;
+    const fwdCB = await loadBkgFwdCompass(bkgGuid);   // v3.14: COMPASS の Booking に登録された乙仲 (タブ A と同じ)
+    bkg._fwdComp = { name: fwdCB.name, company: fwdCB.company, error: fwdCB.error };
 
     // 2. 船社・POL・POD 並列取得
     showLoading('BKG情報取得中...');
@@ -1506,7 +1573,8 @@ function applyDomB() {
   b.carrier = s.carrier || '';
   b.pod     = s.pod || '';
   b.fwds = getForwarders(b.pol, b.carrier);
-  S.currentFwdIdx = 0;
+  S.currentFwdIdx = Math.max(0, pickFwdIdx(b.fwds, b.fwdComp, ''));   // v3.14
+  S.fwdManualB = false;
   renderResultB();
   generateMailB();
 }
@@ -1762,10 +1830,13 @@ function buildResultBFromDV(bkg, carrier, pol, pod, cts, wp) {
   }
 
   const fwds = getForwarders(pol, carrier);
-  S.currentFwdIdx = 0;
+  const fwdComp = bkg._fwdComp || { name: '', company: '', error: '' };   // v3.14
+  S.currentFwdIdx = Math.max(0, pickFwdIdx(fwds, fwdComp, ''));         // v3.14: COMPASS 登録の乙仲で開く
+  S.fwdManualB = false;
   S.currentBkgB = {bkgNo,ivNo,carrier,shipName,pol,pod,cyOpen,cyCut,etd,delivLoc,plantGroups,itemGroups,totalCt:cts.length,format,fwds,
                    cts, workPlace: wp || {name:'', address:'', source:'none', cands:[]},   // v3.10
-                   domestic: !!bkg._domestic};   // v3.11
+                   domestic: !!bkg._domestic,    // v3.11
+                   fwdComp};                     // v3.14
   renderResultB();
   generateMailB();
   document.getElementById('resultAreaB').classList.remove('hidden');
@@ -1796,11 +1867,12 @@ function renderResultB() {
   const fwdSection=document.getElementById('fwdSection'), fwdSel=document.getElementById('fwdSelector');
   if (b.fwds.length>1) {
     fwdSection.classList.remove('hidden');
-    fwdSel.innerHTML=b.fwds.map((f,i)=>`<button class="fwd-btn ${i===S.currentFwdIdx?'active':''}" onclick="selectFwdB(${i})">${f['乙仲名']} (${f['CARRIER']||'通関のみ'})</button>`).join('');
+    fwdSel.innerHTML=b.fwds.map((f,i)=>`<button class="fwd-btn ${i===S.currentFwdIdx?'active':''}" onclick="selectFwdB(${i})">${escH(f['乙仲名'])} (${escH(f['CARRIER']||'通関のみ')})</button>`).join('');
   } else if (b.fwds.length===1) {
     fwdSection.classList.remove('hidden');
-    fwdSel.innerHTML=`<div style="color:var(--ok);font-weight:600;">${b.fwds[0]['乙仲名']}</div>`;
+    fwdSel.innerHTML=`<div style="color:var(--ok);font-weight:600;">${escH(b.fwds[0]['乙仲名'])}</div>`;
   } else { fwdSection.classList.add('hidden'); }
+  paintFwdNoteB();   // v3.14
 
   document.getElementById('ctTotalB').textContent = b.totalCt;
   document.getElementById('packerBodyB').innerHTML=Object.entries(b.plantGroups).map(([plant,pg])=>{
@@ -1818,8 +1890,18 @@ function renderResultB() {
 
 function selectFwdB(idx) {
   S.currentFwdIdx=idx;
+  S.fwdManualB = idx !== Math.max(0, pickFwdIdx(S.currentBkgB.fwds, S.currentBkgB.fwdComp, ''));   // v3.14
   document.getElementById('fwdSelector').querySelectorAll('.fwd-btn').forEach((b,i)=>b.classList.toggle('active',i===idx));
+  paintFwdNoteB();
   generateMailB();
+}
+// v3.14: タブ B の乙仲 確認メッセージ (COMPASS 登録 / マスターの担当船社との違い)
+function paintFwdNoteB() {
+  const note = document.getElementById('fwdNoteB');
+  const b = S.currentBkgB;
+  if (!note || !b) return;
+  if (!b.fwds.length && !(b.fwdComp && (b.fwdComp.name || b.fwdComp.company))) { note.innerHTML = ''; return; }
+  note.innerHTML = fwdNoteHtml(b.fwds, b.fwds[S.currentFwdIdx] || null, b.fwdComp || {}, b.carrier || '', !!S.fwdManualB);
 }
 
 function generateMailB() {
@@ -2431,7 +2513,7 @@ function makePkInfoBlock(pkGrp) {
     itemLine ? `  ${pad('品目', W)} : ${itemLine}` : '',
     ctLine   ? `  ${pad('本数', W)} : ${ctLine}`   : '',
   ].filter(Boolean).join('\n');
-  const fwdPick = pickFwd(getForwarders(pol, carrier));   // v3.4: 選択 → COMPASS 登録 → 先頭
+  const fwdPick = pickFwd(getForwarders(pol, carrier));   // v3.4/v3.14: 選択 → COMPASS 登録 → マスターの担当船社
   return { sep: '--------------------------------', infoRows, fwdName: fwdPick ? fwdPick['乙仲名'] : '' };
 }
 
@@ -2831,8 +2913,8 @@ function buildHannyuhyoHtml(pkGrp, packerName) {
   const carrier = bkg._carrier || '';
   const region = (bkg._region || '').toUpperCase();
   const sig  = staffSig();
-  const fwds = S.forwarderList.filter(r => r.POL===pol && r['確認状況']==='✅');
-  const fwd  = pickFwd(fwds) || {};   // v3.4: 選択 → COMPASS 登録 → 先頭
+  const fwds = getFwdCandidatesA();   // v3.14: 画面の乙仲欄と同じ候補 (担当船社順)
+  const fwd  = pickFwd(fwds) || {};   // v3.4: 選択 → COMPASS 登録 → マスターの担当船社
   const fwdName = fwd['乙仲名'] || '';
   const fwdTel  = fwd['TO (メイン)'] || '';
   const shipFull = bkg.cr49f_main_ship_name || '';
@@ -3444,8 +3526,8 @@ async function startTool() {
 LEENAI.init({
   sys: 'B-03',
   name: 'P/O 発注ツール',
-  version: '3.13',
-  date: '2026-11-25',
+  version: '3.14',
+  date: '2026-12-22',
   desc: 'P/O 発注・搬入票・通関依頼・スケジュール統合ツール',
   onReady: startTool,
   redirectUri: 'https://mhlee205.github.io/PO_TOOL/',
