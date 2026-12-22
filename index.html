@@ -823,6 +823,7 @@ async function searchBkgDV() {
     S.currentBooking._fwdCompass = fwdC.name;
     S.currentBooking._fwdCompassCo = fwdC.company;
     S.currentBooking._fwdCompassErr = fwdC.error;
+    S.currentBooking._cutAm = await loadBkgCutAm(bkgGuid);   // v3.15: AM CUT
 
     // 2. マスター並列
     showLoading('船社・港情報取得中...');
@@ -1069,7 +1070,7 @@ function renderResultA() {
     ['本船名', bkg.cr49f_main_ship_name||'', ''],
     ['POL → POD', `${pol} → ${bkg._pod}`, ''],
     ['CY OPEN', fmtDate(bkg.cr49f_cy_open), ''],
-    ['CY CUT', fmtDate(bkg.cr49f_cy_cut), 'warn'],
+    ['CY CUT', fmtDate(bkg.cr49f_cy_cut) + (bkg._cutAm ? ' AM' : ''), 'warn'],
     ['ETD', fmtDate(bkg.cr49f_etd), ''],
     ['CT 総本数', `${S.currentContainers.length} 本`, 'ok'],
   ].map(([l,v,c])=>`
@@ -1267,6 +1268,34 @@ function excelDateShort(s) {
   return `${d.getUTCMonth()+1}/${d.getUTCDate()}`;
 }
 function stripYear(s){ return (s||'').replace(/^\d{4}\//,''); }
+// ── AM CUT (v3.15) ──
+// COMPASS の Booking「CUT AM」(cr49f_cut_am) が はい の BKG は、メールの件名「CUT 01/07 AM」・本文「CUT 01/07(木) AM」
+// (参照: bkg mail 送信 booking_mailer.py — COMPASS の cr49f_cut_amname = YES で AM を付加)
+const CUT_DOW_JA = ['日','月','火','水','木','金','土'];
+function isCutAm(v, fv) {
+  if (v === true) return true;
+  if (v === false || v == null || v === '') return false;
+  return /^(yes|はい|true|am)$/i.test(String(fv || v).trim());
+}
+// 取得できなくても BKG 検索は止めない (false = AM 表示なし)
+async function loadBkgCutAm(bkgGuid) {
+  try {
+    const d = await dvGet(`cr49f_bookings(${bkgGuid})?$select=cr49f_cut_am`);
+    return isCutAm(d.cr49f_cut_am, d['cr49f_cut_am@OData.Community.Display.V1.FormattedValue']);
+  } catch (e) {
+    console.warn('CUT AM 取得失敗:', e.message);
+    return false;
+  }
+}
+// 件名用: 01/07 → 01/07 AM
+function cutSubjStr(s, am) { return s && am ? `${s} AM` : (s || ''); }
+// 本文用: 01/07 → 01/07(木) AM  (dateStr = YYYY/MM/DD または YYYY-MM-DD、曜日の計算用)
+function cutBodyStr(s, dateStr, am) {
+  if (!s || !am) return s || '';
+  const m = String(dateStr || '').match(/^(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})/);
+  const dow = m ? CUT_DOW_JA[new Date(+m[1], +m[2] - 1, +m[3]).getDay()] : '';
+  return dow ? `${s}(${dow}) AM` : `${s} AM`;
+}
 
 // ── 乙仲の担当船社 (v3.14) ──
 // マスター (M_FORWARDER) の CARRIER 列 (例: ONE/EHIME/WAHNAI) を「/」で分け、BKG の船社名 (COMPASS) と照合する。
@@ -1455,6 +1484,7 @@ async function searchBkgB() {
     const bkgGuid = bkg.cr49f_bookingid;
     const fwdCB = await loadBkgFwdCompass(bkgGuid);   // v3.14: COMPASS の Booking に登録された乙仲 (タブ A と同じ)
     bkg._fwdComp = { name: fwdCB.name, company: fwdCB.company, error: fwdCB.error };
+    bkg._cutAm = await loadBkgCutAm(bkgGuid);   // v3.15: AM CUT
 
     // 2. 船社・POL・POD 並列取得
     showLoading('BKG情報取得中...');
@@ -1836,7 +1866,8 @@ function buildResultBFromDV(bkg, carrier, pol, pod, cts, wp) {
   S.currentBkgB = {bkgNo,ivNo,carrier,shipName,pol,pod,cyOpen,cyCut,etd,delivLoc,plantGroups,itemGroups,totalCt:cts.length,format,fwds,
                    cts, workPlace: wp || {name:'', address:'', source:'none', cands:[]},   // v3.10
                    domestic: !!bkg._domestic,    // v3.11
-                   fwdComp};                     // v3.14
+                   fwdComp,                      // v3.14
+                   cutAm: !!bkg._cutAm};         // v3.15: AM CUT
   renderResultB();
   generateMailB();
   document.getElementById('resultAreaB').classList.remove('hidden');
@@ -1851,7 +1882,7 @@ function renderResultB() {
 
   document.getElementById('infoGridB').innerHTML=[
     ['BKG No',b.bkgNo,'accent'],['I/V No',b.ivNo,''],['船社',b.carrier,''],
-    ['船名',b.shipName,''],['OPEN',b.cyOpen,''],['CUT',b.cyCut,'warn'],
+    ['船名',b.shipName,''],['OPEN',b.cyOpen,''],['CUT',b.cyCut+(b.cutAm?' AM':''),'warn'],
     ['ETD',b.etd,''],['POL',b.pol,''],['POD',b.pod,''],
   ].map(([l,v,c])=>`<div class="info-item"><span class="info-label">${l}</span><span class="info-value ${c}">${v||'—'}</span></div>`).join('');
   renderDomBox('B');   // v3.11: 国内転売の入力欄
@@ -1916,6 +1947,9 @@ function generateMailB() {
   const company='株式会社リニア (Leenear Corporation)';
   const notice='このメールは担当者確認後に送信してください。\n\n✦ Powered by LEENAI Automation System';
   const cutShort=stripYear(b.cyCut);
+  const cutSubj=cutSubjStr(cutShort,b.cutAm);                  // v3.15: 件名 CUT 01/07 AM
+  const cutBodyS=cutBodyStr(cutShort,b.cyCut,b.cutAm);        // v3.15: 本文 CUT 01/07(木) AM
+  const cutBodyF=cutBodyStr(b.cyCut,b.cyCut,b.cutAm);
   // v3.10: 乙仲マスターの「件名分け」が ON の乙仲 (現在はヴェリオスのみ) — その乙仲がドレーも担当するコンテナがあれば 通関+ドレージ申請
   const split   = !!(fwd && fwd['件名分け']);
   const dCts    = split ? (b.cts||[]).filter(ct => ct._drayName && fwdNameMatch(ct._drayName, fwdName)) : [];
@@ -1931,24 +1965,24 @@ function generateMailB() {
 
   let subject, body;
   if (b.format===FORMAT_A) {
-    subject=`${split ? (drayage ? '新規通関+ドレージ申請' : '新規通関依頼(通関のみ)') : '新規通関依頼'}: BKG#${b.bkgNo}、CUT ${cutShort} (${b.pol} TO ${b.pod})`;
+    subject=`${split ? (drayage ? '新規通関+ドレージ申請' : '新規通関依頼(通関のみ)') : '新規通関依頼'}: BKG#${b.bkgNo}、CUT ${cutSubj} (${b.pol} TO ${b.pod})`;
     const packerLines=`作業場所     : ${wpTextB()}`;   // v3.10: 1 か所 (業者名 + 住所)
     const draySec=drayage ? `\nドレージ     : (${fwdName})\n${drayLines}` : '';
     const hsLines=Object.entries(b.itemGroups).map(([code,ig])=>`HS CODE      : ${S.hscodeMap[code]||'マスター入力必要'}　${ig.ja||code} X ${ig.ct}本`).join('\n');
-    body=`${fwdName}\n${tantou}\n\nいつも大変お世話になっております。\n${introOf('新規通関依頼をさせていただきます。')}\n\nBOOKING NO.  : ${b.bkgNo}\nI/V NO       : ${b.ivNo}\n船名         : ${b.shipName}\n船社         : ${b.carrier}\nCUT          : ${b.cyCut}\nETD          : ${b.etd}\nPOL          : ${b.pol}\nCY搬入先     : ${b.delivLoc||'（要入力）'}\nCT本数       : 40HQ X ${b.totalCt}\n${packerLines}${draySec}\n${hsLines}\n\nご確認していただけますようお願いいたします。\n以上、よろしくお願いいたします。\n\n${sig}\n${company}\n\n${notice}`;
+    body=`${fwdName}\n${tantou}\n\nいつも大変お世話になっております。\n${introOf('新規通関依頼をさせていただきます。')}\n\nBOOKING NO.  : ${b.bkgNo}\nI/V NO       : ${b.ivNo}\n船名         : ${b.shipName}\n船社         : ${b.carrier}\nCUT          : ${cutBodyF}\nETD          : ${b.etd}\nPOL          : ${b.pol}\nCY搬入先     : ${b.delivLoc||'（要入力）'}\nCT本数       : 40HQ X ${b.totalCt}\n${packerLines}${draySec}\n${hsLines}\n\nご確認していただけますようお願いいたします。\n以上、よろしくお願いいたします。\n\n${sig}\n${company}\n\n${notice}`;
   } else if (b.format===FORMAT_N) {
-    subject=`${split ? (drayage ? '新規輸出通関+ドレージ申請' : '新規輸出通関依頼(通関のみ)') : '新規輸出通関依頼'}（BKG#${b.bkgNo}, CUT ${cutShort}）`;
+    subject=`${split ? (drayage ? '新規輸出通関+ドレージ申請' : '新規輸出通関依頼(通関のみ)') : '新規輸出通関依頼'}（BKG#${b.bkgNo}, CUT ${cutSubj}）`;
     const packerLines=wpTextB();   // v3.10: 1 か所 (業者名 + 住所)
     const draySec=drayage ? `\n\n＜ドレージ (${fwdName})＞\n${drayLines}` : '';
     const hsLine=Object.entries(b.itemGroups).map(([code,ig])=>`${S.hscodeMap[code]||'マスター入力必要'}　${ig.ja} × ${ig.ct}本`).join('\n');
-    body=`${fwdName}\n${tantou}\n\nいつもお世話になっております。\n${introOf('下記の通り、新規通関依頼をさせていただきます。')}\n\nBOOKING NO. ${b.bkgNo}\nI/V NO      ${b.ivNo}\n船名        ${b.shipName}\n船社        ${b.carrier}\nOPEN        ${stripYear(b.cyOpen)}\nCUT         ${cutShort}\nETD         ${stripYear(b.etd)}\nPOL         ${b.pol}\nPOD         ${b.pod}\nCT 本数     40HC × ${b.totalCt}\nHS CODE     ${hsLine}\n\n＜作業場所＞\n${packerLines}${draySec}\n\n何卒よろしくお願い申し上げます。\n\n${sig}\n${company}\n\n${notice}`;
+    body=`${fwdName}\n${tantou}\n\nいつもお世話になっております。\n${introOf('下記の通り、新規通関依頼をさせていただきます。')}\n\nBOOKING NO. ${b.bkgNo}\nI/V NO      ${b.ivNo}\n船名        ${b.shipName}\n船社        ${b.carrier}\nOPEN        ${stripYear(b.cyOpen)}\nCUT         ${cutBodyS}\nETD         ${stripYear(b.etd)}\nPOL         ${b.pol}\nPOD         ${b.pod}\nCT 本数     40HC × ${b.totalCt}\nHS CODE     ${hsLine}\n\n＜作業場所＞\n${packerLines}${draySec}\n\n何卒よろしくお願い申し上げます。\n\n${sig}\n${company}\n\n${notice}`;
   } else {
     const itemCodes=Object.keys(b.itemGroups).join(', ');
-    subject=`${split ? (drayage ? '新規通関+ドレージ申請' : '新規通関依頼(通関のみ)') : '新規通関依頼'}:BKG#${b.bkgNo}, CUT${cutShort} (${b.pol} TO ${b.pod}, ${itemCodes})`;
+    subject=`${split ? (drayage ? '新規通関+ドレージ申請' : '新規通関依頼(通関のみ)') : '新規通関依頼'}:BKG#${b.bkgNo}, CUT${cutSubj} (${b.pol} TO ${b.pod}, ${itemCodes})`;
     const packerLines=wpTextB();   // v3.10: 1 か所 (業者名 + 住所)
     const draySec=drayage ? `\n\n■ ドレージ (${fwdName})\n${drayLines}` : '';
     const hsLines=Object.entries(b.itemGroups).map(([code,ig])=>`${ig.ja}   ${S.hscodeMap[code]||'マスター入力必要'}   ${ig.ct}本`).join('\n');
-    body=`${fwdName}\n${tantou}\n\nいつも大変お世話になっております。\n${introOf('新規通関依頼をさせていただきます。')}\n\nBKG NO.    ${b.bkgNo}\nI/V NO     ${b.ivNo}\n船名       ${b.shipName}\n船社       ${b.carrier}\nOPEN       ${stripYear(b.cyOpen)}\nCUT        ${cutShort}\nETD        ${stripYear(b.etd)}\nPOL        ${b.pol}\nPOD        ${b.pod}\nCT本数     40HQ × ${b.totalCt}本\n\n■ 品目・HSコード\nDESCRIPTION     HS CODE         本数\n${hsLines}\n\n■ 作業場所\n${packerLines}${draySec}\n\nご確認の程よろしくお願いいたします。\n以上、よろしくお願いいたします。\n\n${sig}\n${company}\n\n${notice}`;
+    body=`${fwdName}\n${tantou}\n\nいつも大変お世話になっております。\n${introOf('新規通関依頼をさせていただきます。')}\n\nBKG NO.    ${b.bkgNo}\nI/V NO     ${b.ivNo}\n船名       ${b.shipName}\n船社       ${b.carrier}\nOPEN       ${stripYear(b.cyOpen)}\nCUT        ${cutBodyS}\nETD        ${stripYear(b.etd)}\nPOL        ${b.pol}\nPOD        ${b.pod}\nCT本数     40HQ × ${b.totalCt}本\n\n■ 品目・HSコード\nDESCRIPTION     HS CODE         本数\n${hsLines}\n\n■ 作業場所\n${packerLines}${draySec}\n\nご確認の程よろしくお願いいたします。\n以上、よろしくお願いいたします。\n\n${sig}\n${company}\n\n${notice}`;
   }
 
   document.getElementById('mailToB').textContent = toAddr||'（乙仲マスター未登録）';
@@ -2503,7 +2537,7 @@ function makePkInfoBlock(pkGrp) {
     `  ${pad('船名', W)} : ${shipName}`,
     `  ${pad('船社', W)} : ${carrier}`,
     cyOpen ? `  ${pad('OPEN', W)} : ${cyOpen}` : '',
-    cyCut  ? `  ${pad('CUT', W)} : ${cyCut}`   : '',
+    cyCut  ? `  ${pad('CUT', W)} : ${cutBodyStr(cyCut, fmtDate(bkg.cr49f_cy_cut), bkg._cutAm)}`   : '',   // v3.15: AM CUT
     etd    ? `  ${pad('ETD', W)} : ${etd}`     : '',
     pol    ? `  ${pad('POL', W)} : ${pol}`     : '',
     pod    ? `  ${pad('POD', W)} : ${pod}`     : '',
@@ -3202,7 +3236,7 @@ function openBkgNoticeAndHannyuhyo(uid) {
   const to  = r.grp.emailTo || pkMail.to || '';
   const cc  = r.grp.emailCc || pkMail.cc || '';
   const cyCutShort = bkg?.cr49f_cy_cut ? stripYear(fmtDate(bkg.cr49f_cy_cut)) : '';
-  const subj = `ブッキング情報のご案内と搬入表ご送付の件(BKG#${bkg?.cr49f_booking_no||''}, CUT ${cyCutShort})`;
+  const subj = `ブッキング情報のご案内と搬入表ご送付の件(BKG#${bkg?.cr49f_booking_no||''}, CUT ${cutSubjStr(cyCutShort, bkg?._cutAm)})`;   // v3.15: AM CUT
   const body = makeBkgNoticeMailBody(r.key, r.grp);
   const hannyuHtml = buildHannyuhyoHtml(r.grp, r.key);
   const pkShort = r.key.slice(0, 8);
@@ -3526,7 +3560,7 @@ async function startTool() {
 LEENAI.init({
   sys: 'B-03',
   name: 'P/O 発注ツール',
-  version: '3.14',
+  version: '3.15',
   date: '2026-12-22',
   desc: 'P/O 発注・搬入票・通関依頼・スケジュール統合ツール',
   onReady: startTool,
