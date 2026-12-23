@@ -1971,17 +1971,17 @@ function generateMailB() {
     const packerLines=`作業場所     : ${wpTextB()}`;   // v3.10: 1 か所 (業者名 + 住所)
     const draySec=drayage ? `\nドレージ     : (${fwdName})\n${drayLines}` : '';
     const hsLines=Object.entries(b.itemGroups).map(([code,ig])=>`HS CODE      : ${S.hscodeMap[code]||'マスター入力必要'}　${ig.ja||code} X ${ig.ct}本`).join('\n');
-    body=`${fwdName}\n${tantou}\n\nいつも大変お世話になっております。\n${introOf('新規通関依頼をさせていただきます。')}\n\nBOOKING NO.  : ${b.bkgNo}\nI/V NO       : ${b.ivNo}\n船名         : ${b.shipName}\n船社         : ${b.carrier}\nCUT          : ${cutBodyF}\nETD          : ${b.etd}\nPOL          : ${b.pol}\nCY搬入先     : ${b.delivLoc||'（要入力）'}\nCT本数       : 40HQ X ${b.totalCt}\n${packerLines}${draySec}\n${hsLines}\n\nご確認していただけますようお願いいたします。\n以上、よろしくお願いいたします。\n\n${sig}\n${company}\n\n${notice}`;
+    body=`${fwdName}\n${tantou}\n\nいつも大変お世話になっております。\n${introOf('新規通関依頼をさせていただきます。')}\n\nBOOKING NO.  : ${b.bkgNo}\n船名         : ${b.shipName}\n船社         : ${b.carrier}\nCUT          : ${cutBodyF}\nETD          : ${b.etd}\nPOL          : ${b.pol}\nCY搬入先     : ${b.delivLoc||'（要入力）'}\nCT本数       : 40HQ X ${b.totalCt}\n${packerLines}${draySec}\n${hsLines}\n\nご確認していただけますようお願いいたします。\n以上、よろしくお願いいたします。\n\n${sig}\n${company}\n\n${notice}`;
   } else if (b.format===FORMAT_N) {
     const packerLines=wpTextB();   // v3.10: 1 か所 (業者名 + 住所)
     const draySec=drayage ? `\n\n＜ドレージ (${fwdName})＞\n${drayLines}` : '';
     const hsLine=Object.entries(b.itemGroups).map(([code,ig])=>`${S.hscodeMap[code]||'マスター入力必要'}　${ig.ja} × ${ig.ct}本`).join('\n');
-    body=`${fwdName}\n${tantou}\n\nいつもお世話になっております。\n${introOf('下記の通り、新規通関依頼をさせていただきます。')}\n\nBOOKING NO. ${b.bkgNo}\nI/V NO      ${b.ivNo}\n船名        ${b.shipName}\n船社        ${b.carrier}\nOPEN        ${stripYear(b.cyOpen)}\nCUT         ${cutBodyS}\nETD         ${stripYear(b.etd)}\nPOL         ${b.pol}\nPOD         ${b.pod}\nCT 本数     40HC × ${b.totalCt}\nHS CODE     ${hsLine}\n\n＜作業場所＞\n${packerLines}${draySec}\n\n何卒よろしくお願い申し上げます。\n\n${sig}\n${company}\n\n${notice}`;
+    body=`${fwdName}\n${tantou}\n\nいつもお世話になっております。\n${introOf('下記の通り、新規通関依頼をさせていただきます。')}\n\nBOOKING NO. ${b.bkgNo}\n船名        ${b.shipName}\n船社        ${b.carrier}\nOPEN        ${stripYear(b.cyOpen)}\nCUT         ${cutBodyS}\nETD         ${stripYear(b.etd)}\nPOL         ${b.pol}\nPOD         ${b.pod}\nCT 本数     40HC × ${b.totalCt}\nHS CODE     ${hsLine}\n\n＜作業場所＞\n${packerLines}${draySec}\n\n何卒よろしくお願い申し上げます。\n\n${sig}\n${company}\n\n${notice}`;
   } else {
     const packerLines=wpTextB();   // v3.10: 1 か所 (業者名 + 住所)
     const draySec=drayage ? `\n\n■ ドレージ (${fwdName})\n${drayLines}` : '';
     const hsLines=Object.entries(b.itemGroups).map(([code,ig])=>`${ig.ja}   ${S.hscodeMap[code]||'マスター入力必要'}   ${ig.ct}本`).join('\n');
-    body=`${fwdName}\n${tantou}\n\nいつも大変お世話になっております。\n${introOf('新規通関依頼をさせていただきます。')}\n\nBKG NO.    ${b.bkgNo}\nI/V NO     ${b.ivNo}\n船名       ${b.shipName}\n船社       ${b.carrier}\nOPEN       ${stripYear(b.cyOpen)}\nCUT        ${cutBodyS}\nETD        ${stripYear(b.etd)}\nPOL        ${b.pol}\nPOD        ${b.pod}\nCT本数     40HQ × ${b.totalCt}本\n\n■ 品目・HSコード\nDESCRIPTION     HS CODE         本数\n${hsLines}\n\n■ 作業場所\n${packerLines}${draySec}\n\nご確認の程よろしくお願いいたします。\n以上、よろしくお願いいたします。\n\n${sig}\n${company}\n\n${notice}`;
+    body=`${fwdName}\n${tantou}\n\nいつも大変お世話になっております。\n${introOf('新規通関依頼をさせていただきます。')}\n\nBKG NO.    ${b.bkgNo}\n船名       ${b.shipName}\n船社       ${b.carrier}\nOPEN       ${stripYear(b.cyOpen)}\nCUT        ${cutBodyS}\nETD        ${stripYear(b.etd)}\nPOL        ${b.pol}\nPOD        ${b.pod}\nCT本数     40HQ × ${b.totalCt}本\n\n■ 品目・HSコード\nDESCRIPTION     HS CODE         本数\n${hsLines}\n\n■ 作業場所\n${packerLines}${draySec}\n\nご確認の程よろしくお願いいたします。\n以上、よろしくお願いいたします。\n\n${sig}\n${company}\n\n${notice}`;
   }
 
   document.getElementById('mailToB').textContent = toAddr||'（乙仲マスター未登録）';
@@ -3559,7 +3559,7 @@ async function startTool() {
 LEENAI.init({
   sys: 'B-03',
   name: 'P/O 発注ツール',
-  version: '3.16',
+  version: '3.17',   // v3.17: 通関依頼メール本文から I/V NO 行を削除 (I/V 番号は変わることが多いため)
   date: '2026-12-22',
   desc: 'P/O 発注・搬入票・通関依頼・スケジュール統合ツール',
   onReady: startTool,
