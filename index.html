@@ -33,6 +33,10 @@ body{font-family:'Segoe UI','Noto Sans JP',sans-serif;background:var(--bg);color
 .side-btn:hover{border-color:var(--accent);color:var(--accent);}
 .side-btn.active{background:var(--accent);border-color:var(--accent);color:#fff;}
 .side-ico{font-size:24px;line-height:1;}
+/* v3.20: 最初の画面 (検索結果なし) は BKG検索 だけを中央に大きく表示 — 表示のみ。検索の処理は変えない */
+#app.landing #bkgSearchCard{width:100%;max-width:680px;margin:16vh auto 0;padding:26px 28px;box-shadow:0 4px 18px rgba(0,0,0,.06);}
+#app.landing #bkgSearchCard .search-input{font-size:15px;padding:13px 16px;}
+#app.landing #bkgSearchCard .badge{display:none;}
 .tab-bar{background:var(--surface);border-bottom:1px solid var(--border);display:flex;padding:0 20px;gap:4px;}
 .tab-btn{padding:0 20px;height:var(--tab-h);border:none;background:none;color:var(--text2);font-size:13px;font-weight:600;cursor:pointer;border-bottom:2px solid transparent;transition:all .15s;display:flex;align-items:center;gap:6px;}
 .tab-btn:hover{color:var(--text);}
@@ -557,7 +561,19 @@ function switchTab(tab) {
   show('packerCardA',   tab==='P');
   document.querySelectorAll('#tabA .mode-d').forEach(el => el.classList.toggle('hidden', tab!=='D'));
   document.querySelectorAll('#tabA .mode-p').forEach(el => el.classList.toggle('hidden', tab!=='P'));
+  updateLanding();
 }
+// v3.20: 選んだメニューに検索結果がまだ無いときは「最初の画面」(BKG検索 + 右のアイコンだけ)。表示の切り替えのみ
+function updateLanding() {
+  const app = document.getElementById('app');
+  if (!app) return;
+  const area = document.getElementById(S.currentTab === 'B' ? 'resultAreaB' : 'resultAreaA');
+  app.classList.toggle('landing', !area || area.classList.contains('hidden'));
+}
+(function watchResultAreas() {
+  const obs = new MutationObserver(updateLanding);
+  ['resultAreaA', 'resultAreaB'].forEach(id => { const el = document.getElementById(id); if (el) obs.observe(el, { attributes: true, attributeFilter: ['class'] }); });
+})();
 
 // ══════════════════════════════════════════
 // 담당자
@@ -3241,7 +3257,8 @@ LEENAI.init({
   sys: 'B-03',
   // v3.19: 名称変更 — 旧) P/O 発注ツール → BKG案内用メール (画面には旧名を表示しない)
   name: 'BKG案内用メール',
-  version: '3.19',   // v3.19: 名称 BKG案内用メール (旧 P/O 発注ツール)・右側に縦メニュー 3 つ・スケジュール確認 (B-03-C) を削除
+  version: '3.20',   // v3.20: 最初の画面は BKG検索 (中央) と右のアイコンだけ
+  // v3.19: 名称 BKG案内用メール (旧 P/O 発注ツール)・右側に縦メニュー 3 つ・スケジュール確認 (B-03-C) を削除
   date: '2026-12-25',
   desc: '問屋・通関会社・ドレージへの BKG 案内メール (ブッキング通知・搬入票・送り状・通関依頼・P/O・配車確認書)',
   onReady: startTool,
