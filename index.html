@@ -33,6 +33,13 @@ body{font-family:'Segoe UI','Noto Sans JP',sans-serif;background:var(--bg);color
 .side-btn{width:88px;padding:12px 4px 10px;border:1px solid var(--border);border-radius:12px;background:var(--surface);color:var(--text2);cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:11px;font-weight:600;line-height:1.35;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.06);transition:all .15s;}
 .side-btn:hover{border-color:var(--accent);color:var(--accent);}
 .side-btn.active{background:var(--accent);border-color:var(--accent);color:#fff;}
+/* v3.36: メニューごとに色を分ける — 問屋 = オレンジ / 通関 = 青 / ドレージ = 緑 */
+#navP{--nav-c:#d97706;--nav-bg:rgba(217,119,6,.08);}
+#navB{--nav-c:#0f6cbd;--nav-bg:rgba(15,108,189,.08);}
+#navD{--nav-c:#15803d;--nav-bg:rgba(21,128,61,.08);}
+#navP,#navB,#navD{border-color:var(--nav-c);border-width:1.5px;background:var(--nav-bg);color:var(--nav-c);}
+#navP:hover,#navB:hover,#navD:hover{border-color:var(--nav-c);color:var(--nav-c);filter:brightness(.97);box-shadow:0 2px 8px rgba(0,0,0,.08);}
+#navP.active,#navB.active,#navD.active{background:var(--nav-c);border-color:var(--nav-c);color:#fff;}
 .side-ico{font-size:24px;line-height:1;}
 /* v3.22: 3 つの画面のデザインを統一 */
 /* v3.27: メニュー見出しに色の帯を付けて目立たせる */
@@ -3548,7 +3555,8 @@ LEENAI.init({
   sys: 'B-03',
   // v3.19: 名称変更 — 旧) P/O 発注ツール → BKG案内用メール (画面には旧名を表示しない)
   name: 'BKG案内用メール',
-  version: '3.35',   // v3.35: メニュー名 問屋連絡 / 通関連絡 / ドレージ連絡
+  version: '3.36',   // v3.36: メニューアイコンの色を分ける (問屋 オレンジ / 通関 青 / ドレージ 緑)
+  // v3.35: メニュー名 問屋連絡 / 通関連絡 / ドレージ連絡
   // v3.34: 購買契約パネルを左の余白の左右中央に
   // v3.33: 購買契約パネルを画面の高さの中央に (右のアイコンと同じ)
   // v3.32: 購買契約パネルの高さを右のアイコンにそろえる
