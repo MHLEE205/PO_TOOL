@@ -44,6 +44,12 @@ body{font-family:'Segoe UI','Noto Sans JP',sans-serif;background:var(--bg);color
 .mode-head-sub{font-size:12px;color:var(--text2);}
 #app.landing .mode-head{display:none;}
 #app.landing #bkgSharedCard{display:none;}
+/* v3.29: 通関会社画面の STEP 1 は 表示/非表示 (既定は非表示) */
+.b1-toggle{margin-left:auto;border:1px solid var(--border);background:var(--surface2);color:var(--text2);border-radius:8px;padding:3px 12px;font-size:11px;font-weight:600;cursor:pointer;text-transform:none;letter-spacing:0;}
+.b1-toggle:hover{border-color:var(--accent);color:var(--accent);}
+.b1-warn{font-size:11px;font-weight:700;color:var(--warn);text-transform:none;letter-spacing:0;}
+#resultTitleB{margin-bottom:0;}
+#resultTitleB.open{margin-bottom:14px;}
 /* v3.22: 下の「✦ Powered by LEENAI Automation System」はアイコンに隠れないよう、常に画面のいちばん下に表示 */
 #app{min-height:100vh;display:flex;flex-direction:column;}
 #app > .main{width:100%;}
@@ -414,7 +420,9 @@ body{font-family:'Segoe UI','Noto Sans JP',sans-serif;background:var(--bg);color
 
   <div id="resultAreaB" class="hidden">
     <div class="card">
-      <div class="card-title" id="resultTitleB"><span class="badge">STEP 1</span> 送信先・作業場所</div>
+      <div class="card-title" id="resultTitleB"><span class="badge">STEP 1</span> 送信先・作業場所
+        <span id="b1Warn" class="b1-warn hidden">⚠️ 確認事項あり</span>
+        <button type="button" class="b1-toggle" id="b1Toggle" onclick="toggleB1()">▶ 表示</button></div>
       <div class="result-card" id="resultCardB">
         <div>
           <div class="section-title">メール形式 &nbsp; <span id="formatTag"></span></div>
@@ -638,6 +646,18 @@ function sharedBkgData() {
   if (!cands.length) return null;
   return kw ? 'KEEP' : cands[0][1];   // KEEP = 新しい BKG を検索中 → いまの表示をそのまま (画面が動かないように)
 }
+// v3.29: 通関会社画面の STEP 1 (送信先・作業場所) — 既定は非表示。ボタンで表示。中に ⚠️ があれば見出しに「確認事項あり」
+S.showB1 = false;
+function toggleB1() { S.showB1 = !S.showB1; paintB1(); }
+function paintB1() {
+  const body = document.getElementById('resultCardB'), btn = document.getElementById('b1Toggle'), ttl = document.getElementById('resultTitleB');
+  if (!body || !btn) return;
+  body.classList.toggle('hidden', !S.showB1);
+  ttl.classList.toggle('open', !!S.showB1);
+  btn.textContent = S.showB1 ? '▼ 非表示' : '▶ 表示';
+  const warn = document.getElementById('b1Warn');
+  if (warn) warn.classList.toggle('hidden', S.showB1 || !/⚠️|住所未登録|マスター入力必要/.test(body.textContent || ''));
+}
 function paintSharedBkg() {
   const card = document.getElementById('bkgSharedCard');
   const d = sharedBkgData();
@@ -670,6 +690,7 @@ function updateLanding() {
   if (!app) return;
   paintSharedBkg();
   paintModeCardsA();
+  paintB1();   // v3.29
   app.classList.toggle('landing', document.getElementById('bkgSharedCard').classList.contains('hidden'));
 }
 (function watchResultAreas() {
@@ -2000,6 +2021,7 @@ function selectFwdB(idx) {
   document.getElementById('fwdSelector').querySelectorAll('.fwd-btn').forEach((b,i)=>b.classList.toggle('active',i===idx));
   paintFwdNoteB();
   generateMailB();
+  paintB1();   // v3.29
 }
 // v3.14: タブ B の乙仲 確認メッセージ (COMPASS 登録 / マスターの担当船社との違い)
 function paintFwdNoteB() {
@@ -3377,7 +3399,8 @@ LEENAI.init({
   sys: 'B-03',
   // v3.19: 名称変更 — 旧) P/O 発注ツール → BKG案内用メール (画面には旧名を表示しない)
   name: 'BKG案内用メール',
-  version: '3.28',   // v3.28: 通関会社画面の作業場所表 — 営業所が空の CT を業者ごとに分けて表示 (以前は 1 行にまとめていた)
+  version: '3.29',   // v3.29: 通関会社画面の STEP 1 を 表示/非表示 (既定は非表示)
+  // v3.28: 通関会社画面の作業場所表 — 営業所が空の CT を業者ごとに分けて表示
   // v3.27: メニュー見出しに色の帯
   // v3.26: ブッキング情報を検索のすぐ下に固定 (3 画面共通)・その下にメニュー見出し
   // v3.25: 右メニューを余白の中央へ
