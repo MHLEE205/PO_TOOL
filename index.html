@@ -33,10 +33,17 @@ body{font-family:'Segoe UI','Noto Sans JP',sans-serif;background:var(--bg);color
 .side-btn:hover{border-color:var(--accent);color:var(--accent);}
 .side-btn.active{background:var(--accent);border-color:var(--accent);color:#fff;}
 .side-ico{font-size:24px;line-height:1;}
-/* v3.20: 最初の画面 (検索結果なし) は BKG検索 だけを中央に大きく表示 — 表示のみ。検索の処理は変えない */
-#app.landing #bkgSearchCard{width:100%;max-width:680px;margin:16vh auto 0;padding:26px 28px;box-shadow:0 4px 18px rgba(0,0,0,.06);}
+/* v3.21: 検索カードはシンプルに */
+#bkgSearchCard{padding:14px 16px;}
+#bkgSearchCard .search-clear{padding-left:14px;padding-right:14px;}
+/* v3.21: 最初の画面 (検索結果なし) — 検索とアイコン 3 つを画面の中央にまとめて表示 (表示のみ。検索の処理は変えない) */
+#app.landing{padding-right:0;}
+#app.landing #bkgSearchCard{width:100%;max-width:620px;margin:calc(50vh - 190px) auto 0;padding:18px 20px;box-shadow:0 6px 24px rgba(0,0,0,.07);}
 #app.landing #bkgSearchCard .search-input{font-size:15px;padding:13px 16px;}
-#app.landing #bkgSearchCard .badge{display:none;}
+#app.landing .side-nav{right:auto;left:50%;top:calc(50vh + 20px);transform:translateX(-50%);flex-direction:row;gap:18px;}
+#app.landing .side-btn{width:150px;padding:20px 8px 16px;font-size:13px;gap:10px;}
+#app.landing .side-btn .side-ico{font-size:34px;}
+@media (max-width:640px){ #app.landing .side-btn{width:100px;} }
 .tab-bar{background:var(--surface);border-bottom:1px solid var(--border);display:flex;padding:0 20px;gap:4px;}
 .tab-btn{padding:0 20px;height:var(--tab-h);border:none;background:none;color:var(--text2);font-size:13px;font-weight:600;cursor:pointer;border-bottom:2px solid transparent;transition:all .15s;display:flex;align-items:center;gap:6px;}
 .tab-btn:hover{color:var(--text);}
@@ -58,11 +65,6 @@ body{font-family:'Segoe UI','Noto Sans JP',sans-serif;background:var(--bg);color
 .folder-banner{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:12px 16px;display:flex;align-items:center;gap:12px;}
 .folder-banner.ok{border-color:var(--ok);}
 .folder-banner.err{border-color:var(--danger);}
-/* v3.18: マスター状態 (BKG検索 の右上に小さく) */
-.master-mini{margin-left:auto;font-size:11px;font-weight:400;color:var(--text3);text-transform:none;letter-spacing:0;display:flex;align-items:center;gap:6px;}
-.master-mini.err{color:var(--danger);font-weight:600;}
-.master-mini button{border:1px solid var(--border);background:var(--surface2);color:var(--text2);border-radius:6px;padding:1px 7px;font-size:12px;cursor:pointer;line-height:1.4;}
-.master-mini button:hover{border-color:var(--accent);color:var(--accent);}
 .folder-path{font-size:12px;color:var(--text2);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .folder-path b{color:var(--text);}
 
@@ -293,14 +295,13 @@ body{font-family:'Segoe UI','Noto Sans JP',sans-serif;background:var(--bg);color
 
   <!-- BKG 검색 -->
   <div class="card" id="bkgSearchCard">
-    <div class="card-title"><span class="badge">STEP 1</span> BKG検索
-      <span id="masterMini" class="master-mini"></span></div>
+    <!-- v3.21: シンプルな検索 (見出し・STEP なし。マスターの「更新」はヘッダーのユーザー名の横へ) -->
     <div class="search-row">
       <input class="search-input" id="searchInput" type="text"
-        placeholder="BKG No または I/V No を入力 (例: TYOG57100500 / NCL2604-03)"
+        placeholder="BKG No または I/V No"
         onkeydown="if(event.key==='Enter')doSearch()">
       <button class="btn btn-primary" onclick="doSearch()" id="searchBtn">🔍 検索</button>
-      <button class="btn btn-ghost" onclick="clearAll()">✕ クリア</button>
+      <button class="btn btn-ghost search-clear" onclick="clearAll()" title="クリア">✕</button>
     </div>
     <div id="searchAlert" class="status-bar hidden" style="margin-top:10px;"></div>
   </div>
@@ -315,7 +316,7 @@ body{font-family:'Segoe UI','Noto Sans JP',sans-serif;background:var(--bg);color
 
     <!-- BKG 기본 정보 -->
     <div class="card">
-      <div class="card-title"><span class="badge badge-ok">STEP 2</span> ブッキング情報</div>
+      <div class="card-title"><span class="badge badge-ok">STEP 1</span> ブッキング情報</div>
       <div class="info-grid" id="bkgInfoGrid"></div>
       <div id="domBoxA"></div>
       <div class="manual-row" id="drayManualRow">
@@ -370,7 +371,7 @@ body{font-family:'Segoe UI','Noto Sans JP',sans-serif;background:var(--bg);color
 
   <div id="resultAreaB" class="hidden">
     <div class="card">
-      <div class="card-title" id="resultTitleB">📋 ブッキング情報 <span class="badge">STEP 2 — 内容確認</span></div>
+      <div class="card-title" id="resultTitleB">📋 ブッキング情報 <span class="badge">STEP 1 — 内容確認</span></div>
       <div class="result-card" id="resultCardB">
         <div>
           <div class="section-title">基本情報 &nbsp; <span id="formatTag"></span></div>
@@ -402,7 +403,7 @@ body{font-family:'Segoe UI','Noto Sans JP',sans-serif;background:var(--bg);color
     </div>
 
     <div class="card">
-      <div class="card-title">✉️ 通関依頼メール <span class="badge">STEP 3 — 送信</span></div>
+      <div class="card-title">✉️ 通関依頼メール <span class="badge">STEP 2 — 送信</span></div>
       <div class="mail-preview" id="mailPreviewB">
         <div class="mail-header-row"><span class="mail-label">TO</span><span class="mail-value" id="mailToB"></span></div>
         <div class="mail-header-row"><span class="mail-label">CC</span><span class="mail-value" id="mailCcB"></span></div>
@@ -602,9 +603,9 @@ async function loadExcelFromSharePoint() {
   var banner   = document.getElementById('folderBanner');
 
   // v3.18: 普段は BKG検索 の右上に小さく表示。失敗したときだけ masterErrCard を出す
-  var mini    = document.getElementById('masterMini');
+  var mbtn    = getMasterBtn();   // v3.21: ヘッダーのユーザー名の横「⟳ 更新」
   var errCard = document.getElementById('masterErrCard');
-  if(mini){ mini.className='master-mini'; mini.innerHTML='<span class="spinner"></span> マスター読込中...'; }
+  if(mbtn){ mbtn.textContent='⟳ 更新中...'; mbtn.disabled=true; }
 
   try {
     var results = await Promise.all([
@@ -718,17 +719,15 @@ async function loadExcelFromSharePoint() {
 
     if(errCard) errCard.classList.add('hidden');
     if(statusEl) statusEl.classList.add('hidden');
-    if(mini){
-      var dTxt = '';
-      if(latestAt){ try{ var d2 = new Date(latestAt); dTxt = ' '+(d2.getMonth()+1)+'/'+d2.getDate()+' '+escH(latestBy); }catch(e3){} }
-      mini.className = 'master-mini';
-      mini.title = 'マスター読込済み'+latestStr+'\nドレー業者 '+drayCount+'件 / Packer 連絡先 '+pkCount+'件';
-      mini.innerHTML = '✅ マスター'+dTxt+' <button type="button" onclick="loadExcelFromSharePoint()" title="マスターを再読込 (⚙ マスター設定で変更したとき)">⟳</button>';
+    if(mbtn){
+      mbtn.disabled = false;
+      mbtn.textContent = '⟳ 更新';
+      mbtn.title = 'マスターを再読込 (⚙ マスター設定で変更したとき)\nマスター読込済み'+latestStr+'\nドレー業者 '+drayCount+'件 / Packer 連絡先 '+pkCount+'件';
     }
 
   } catch(e) {
     if(errCard) errCard.classList.remove('hidden');
-    if(mini){ mini.className='master-mini err'; mini.title=''; mini.innerHTML='⚠️ マスター未読込 <button type="button" onclick="loadExcelFromSharePoint()" title="マスターを再読込">⟳</button>'; }
+    if(mbtn){ mbtn.disabled=false; mbtn.textContent='⚠️ 更新'; mbtn.title='マスターを読み込めませんでした — クリックで再読込'; }
     banner.className = 'folder-banner err';
     banner.innerHTML = '<span style="font-size:20px;">⚠️</span>' +
       '<div class="folder-path">マスターを読み込めません。⚙ マスター設定 を確認してください ('+e.message+')</div>' +
@@ -3236,6 +3235,19 @@ function printAllOkurijouAndHannyuhyo() {
 
 
 
+// v3.21: マスター「更新」ボタン (ヘッダーのユーザー名の横)。共通ヘッダーの addHeaderButton を使う
+function getMasterBtn() {
+  return document.querySelector('#ln-hdr-extra-btns button[data-master-btn]')
+      || [...document.querySelectorAll('#ln-hdr-extra-btns button')].find(b => /更新/.test(b.textContent)) || null;
+}
+function addMasterBtn() {
+  if (S._masterBtnAdded || !LEENAI.addHeaderButton) return;
+  S._masterBtnAdded = true;
+  LEENAI.addHeaderButton({ label: '⟳ 更新', title: 'マスターを再読込 (⚙ マスター設定で変更したとき)', onClick: function(){ loadExcelFromSharePoint(); } });
+  const b = document.querySelector('#ln-hdr-extra-btns button');
+  if (b) b.setAttribute('data-master-btn', '1');
+}
+
 async function startTool() {
   var u = LEENAI.user;
   if (u && u.name) {
@@ -3249,6 +3261,7 @@ async function startTool() {
   S.loggedInUser  = (u && u.name) ? { name: u.name } : null;
   tryAutoSelectStaff();
   buildStaffSelector(S.staffList);
+  addMasterBtn();   // v3.21
   switchTab('P');   // v3.19: 最初は「問屋へメール」
   try { await loadExcelFromSharePoint(); } catch(e) { console.warn('SP:', e.message); }
 }
@@ -3257,7 +3270,8 @@ LEENAI.init({
   sys: 'B-03',
   // v3.19: 名称変更 — 旧) P/O 発注ツール → BKG案内用メール (画面には旧名を表示しない)
   name: 'BKG案内用メール',
-  version: '3.20',   // v3.20: 最初の画面は BKG検索 (中央) と右のアイコンだけ
+  version: '3.21',   // v3.21: 検索をシンプルに・「⟳ 更新」をユーザー名の横へ・最初の画面は検索とアイコンを中央にまとめる
+  // v3.20: 最初の画面は BKG検索 (中央) と右のアイコンだけ
   // v3.19: 名称 BKG案内用メール (旧 P/O 発注ツール)・右側に縦メニュー 3 つ・スケジュール確認 (B-03-C) を削除
   date: '2026-12-25',
   desc: '問屋・通関会社・ドレージへの BKG 案内メール (ブッキング通知・搬入票・送り状・通関依頼・P/O・配車確認書)',
