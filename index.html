@@ -789,6 +789,9 @@ async function loadExcelFromSharePoint() {
     /* packer_mail → S.packerMailMap */
     S.packerMailMap = {};
     (pkItems||[]).forEach(function(r){ var k=(r.name||'').trim(); if(k) S.packerMailMap[k]={to:r.to_main||'',to2:r.to_sub||'',cc:r.cc||'',payment:r.payment||'',person:r.contact||''}; });
+    /* v3.30: COMPASS コード → Packer 連絡先の名前 (「扱い」先の Packer メールを確実に引くため) */
+    S.packerNameByCode = {};
+    (pkItems||[]).forEach(function(r){ var c=String(r.compass_code||'').trim().toUpperCase(), k=(r.name||'').trim(); if(c && k && !S.packerNameByCode[c]) S.packerNameByCode[c]=k; });
 
     /* staff → S.staffList */
     var stList = (stItems||[]).filter(function(r){return r.code;}).map(function(r){
@@ -1041,6 +1044,7 @@ async function searchBkgDV() {
       ct._packerName = pkData?.cr49f_packer_name || '';
       ct._packerCode = pkData?.cr49f_packer || '';   // v3.12: 送付先の判定用
     }
+    await applyPackerAlias(S.currentContainers, S.currentBooking._pol, false);   // v3.30: NAHA の ISHIZAKA → KUNIYOSHI 扱い (Packer別)
 
     buildGroupsA();
     renderResultA();
@@ -1066,6 +1070,43 @@ function maxLoadMT(region) { return LOAD_23MT_COUNTRIES.includes(String(region |
 // その営業所のコンテナは送付先の会社宛に分ける (送り状・搬入票・ブッキング通知・P/O の宛先とメール)。
 // 判定は 購買契約の業者コード + 営業所 (同じ営業所名が別の業者にもある)。値はマスター packer_addr の send_to (形님決定 2026-11-13)
 function normPlantName(s) { return String(s || '').replace(/[\s\u3000]/g, '').replace(/\uff08/g, '(').replace(/\uff09/g, ')'); }
+// ── v3.30: 業者の「扱い」(POL ごと) ──
+// NAHA/OKINAWA の ISHIZAKA (石坂グループ) は KUNIYOSHI 扱い。
+//   問屋へメール: Packer別 を KUNIYOSHI にまとめる (Packer メールも KUNIYOSHI 宛)
+//   通関会社へメール: 作業場所を KUNIYOSHI の情報で表示 (石坂の営業所は使わない)
+//   ドレージへメール: 変更なし (実際の作業場所のまま)
+const PACKER_ALIAS = [
+  { pols: ['NAHA', 'OKINAWA'], from: 'ISHIZAKA', to: 'KUNIYOSHI' },   // COMPASS の Packer コードで判定
+];
+S.pkByCode = {};
+async function loadPackerByCode(code) {
+  const k = String(code || '').toUpperCase();
+  if (k in S.pkByCode) return S.pkByCode[k];
+  let rec = null;
+  try {
+    const d = await dvGet(`cr49f_packers?$filter=cr49f_packer eq '${k.replace(/'/g, "''")}'&$select=cr49f_packerid,cr49f_packer,cr49f_packer_name,cr49f_packer_address&$top=1`);
+    rec = (d.value || [])[0] || null;
+  } catch (e) { console.warn('Packer 取得失敗 (' + k + '):', e.message); }
+  S.pkByCode[k] = rec;
+  return rec;
+}
+// clearPlant = true: 営業所も外す (通関会社画面 — 作業場所を「扱い」先で判定するため)
+async function applyPackerAlias(cts, pol, clearPlant) {
+  const P = String(pol || '').toUpperCase();
+  for (const r of PACKER_ALIAS.filter(x => x.pols.includes(P))) {
+    const hit = (cts || []).filter(c => String(c._packerCode || '').toUpperCase() === r.from);
+    if (!hit.length) continue;
+    const to = await loadPackerByCode(r.to);
+    hit.forEach(c => {
+      c._aliasFrom  = c._packerName || r.from;
+      // 名前は Packer 連絡先マスター (compass_code) を優先 → Packer メールがその宛先になる
+      c._packerName = (S.packerNameByCode || {})[r.to] || (to && to.cr49f_packer_name) || r.to;
+      c._packerCode = (to && to.cr49f_packer) || r.to;
+      c._packerAddr = (to && to.cr49f_packer_address) || '';
+      if (clearPlant) { c._plantName = ''; c._plantAddr = ''; }
+    });
+  }
+}
 function sendToKey(code, plant) { return String(code || '').trim().toUpperCase() + '|' + normPlantName(plant); }
 function sendToOf(code, plant) { return S.sendToMap[sendToKey(code, plant)] || ''; }
 
@@ -1652,6 +1693,8 @@ async function searchBkgB() {
       ct._drayName = dm ? (dm.name || dm.short) : '';      // v3.10: 乙仲 = ドレー の判定用
     }
 
+    await applyPackerAlias(cts, polName || '', true);   // v3.30: NAHA の ISHIZAKA → KUNIYOSHI 扱い (作業場所も KUNIYOSHI)
+
     // 6. 作業場所 (メールに書く 1 か所) を決める (v3.10)
     showLoading('作業場所を確認中...');
     let wp;
@@ -1944,6 +1987,7 @@ function buildResultBFromDV(bkg, carrier, pol, pod, cts, wp) {
     const itemJa     = ct._itemJa     || '';
     if (!plantGroups[plant]) plantGroups[plant] = {packer_name: packerName, address: ct._plantAddr || '', ct:0, items:{}};
     plantGroups[plant].ct++;
+    if (ct._aliasFrom) plantGroups[plant].alias = ct._aliasFrom;   // v3.30
     if (itemCode) {
       if (!plantGroups[plant].items[itemCode]) plantGroups[plant].items[itemCode]={ja:itemJa,ct:0};
       plantGroups[plant].items[itemCode].ct++;
@@ -2004,7 +2048,8 @@ function renderResultB() {
   document.getElementById('packerBodyB').innerHTML=Object.entries(b.plantGroups).map(([plantKey,pg])=>{
     const plant = plantKey.startsWith('\u0000PK:') ? '' : plantKey;   // v3.28: 営業所なし (業者ごとの行)
     const addr=pg.address||S.plantAddrMap[plant]?.address||`<span class="addr-missing">住所未登録</span>`;
-    return `<tr><td>${escH(pg.packer_name)}<br><small style="color:var(--text2);">${escH(plant)}</small></td><td>${addr}</td><td style="text-align:right;"><span class="type-badge">${pg.ct}本</span></td></tr>`;
+    const sub = pg.alias ? `${pg.alias} → ${pg.packer_name} 扱い` : plant;   // v3.30
+    return `<tr><td>${escH(pg.packer_name)}<br><small style="color:var(--text2);">${escH(sub)}</small></td><td>${addr}</td><td style="text-align:right;"><span class="type-badge">${pg.ct}本</span></td></tr>`;
   }).join('');
   renderWorkPlaceB();   // v3.10
   document.getElementById('hsListB').innerHTML=Object.entries(b.itemGroups).map(([code,ig])=>`
@@ -3399,7 +3444,8 @@ LEENAI.init({
   sys: 'B-03',
   // v3.19: 名称変更 — 旧) P/O 発注ツール → BKG案内用メール (画面には旧名を表示しない)
   name: 'BKG案内用メール',
-  version: '3.29',   // v3.29: 通関会社画面の STEP 1 を 表示/非表示 (既定は非表示)
+  version: '3.30',   // v3.30: NAHA/OKINAWA の ISHIZAKA (石坂) は KUNIYOSHI 扱い (問屋・通関会社)
+  // v3.29: 通関会社画面の STEP 1 を 表示/非表示 (既定は非表示)
   // v3.28: 通関会社画面の作業場所表 — 営業所が空の CT を業者ごとに分けて表示
   // v3.27: メニュー見出しに色の帯
   // v3.26: ブッキング情報を検索のすぐ下に固定 (3 画面共通)・その下にメニュー見出し
