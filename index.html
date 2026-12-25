@@ -45,7 +45,7 @@ body{font-family:'Segoe UI','Noto Sans JP',sans-serif;background:var(--bg);color
 #app.landing .mode-head{display:none;}
 #app.landing #bkgSharedCard{display:none;}
 /* v3.31: 購買契約 (左の余白) */
-.pc-panel{position:fixed;left:10px;top:110px;width:calc((100vw - min(100vw, 1170px)) / 2 - 4px);max-width:230px;z-index:40;
+.pc-panel{position:fixed;left:10px;top:calc(50vh - 136px);width:calc((100vw - min(100vw, 1170px)) / 2 - 4px);max-width:230px;z-index:40;
   background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:10px 12px;font-size:11px;color:var(--text2);box-shadow:0 1px 3px rgba(0,0,0,.05);max-height:calc(100vh - 140px);overflow:auto;}
 .pc-ttl{font-size:10px;font-weight:700;letter-spacing:1.5px;color:var(--accent);margin-bottom:6px;}
 .pc-sale{font-size:11px;margin-bottom:8px;color:var(--text3);} .pc-sale b{color:var(--text);font-weight:700;}
@@ -722,6 +722,15 @@ async function loadBkgContracts(bkgNo) {
   }
   return out;
 }
+// v3.32: 購買契約パネルの上端を 右のアイコンの上端にそろえる
+function alignPcPanel() {
+  const panel = document.getElementById('pcPanel'), nav = document.querySelector('.side-nav');
+  if (!panel || !nav) return;
+  const top = Math.max(60, Math.round(nav.getBoundingClientRect().top));
+  panel.style.top = top + 'px';
+  panel.style.maxHeight = 'calc(100vh - ' + (top + 20) + 'px)';
+}
+window.addEventListener('resize', alignPcPanel);
 function paintContracts(bkgNo) {
   const panel = document.getElementById('pcPanel'), inl = document.getElementById('pcInline');
   if (!panel || !inl) return;
@@ -730,6 +739,7 @@ function paintContracts(bkgNo) {
   panel.dataset.bkg = bkgNo;
   panel.innerHTML = '<div class="pc-ttl">購買契約</div><div class="pc-note"><span class="spinner"></span> 読み込み中...</div>';
   panel.classList.remove('hidden');
+  alignPcPanel();
   loadBkgContracts(bkgNo).then(d => {
     if (panel.dataset.bkg !== bkgNo) return;
     const total = d.rows.reduce((a, r) => a + r.hon, 0);
@@ -761,6 +771,7 @@ function paintSharedBkg() {
   card.dataset.bkg = d.bkgNo || '';
   card.classList.remove('hidden');
   paintContracts(String(d.bkgNo || '').toUpperCase());   // v3.31
+  alignPcPanel();   // v3.32
 }
 // 問屋・ドレージ画面の STEP 1 (入力) カード: ドレージ = 空コンテナ搬出場所など、問屋 = 国内転売のときだけ
 function paintModeCardsA() {
@@ -3537,7 +3548,8 @@ LEENAI.init({
   sys: 'B-03',
   // v3.19: 名称変更 — 旧) P/O 発注ツール → BKG案内用メール (画面には旧名を表示しない)
   name: 'BKG案内用メール',
-  version: '3.31',   // v3.31: このブッキングの 購買契約 を左の余白に小さく表示 (COMPASS のブッキング詳細、ID なし)
+  version: '3.32',   // v3.32: 購買契約パネルの高さを右のアイコンにそろえる
+  // v3.31: このブッキングの 購買契約 を左の余白に小さく表示 (COMPASS のブッキング詳細、ID なし)
   // v3.30: NAHA/OKINAWA の ISHIZAKA (石坂) は KUNIYOSHI 扱い (問屋・通関会社)
   // v3.29: 通関会社画面の STEP 1 を 表示/非表示 (既定は非表示)
   // v3.28: 通関会社画面の作業場所表 — 営業所が空の CT を業者ごとに分けて表示
