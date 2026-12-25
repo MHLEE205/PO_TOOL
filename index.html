@@ -44,8 +44,8 @@ body{font-family:'Segoe UI','Noto Sans JP',sans-serif;background:var(--bg);color
 .mode-head-sub{font-size:12px;color:var(--text2);}
 #app.landing .mode-head{display:none;}
 #app.landing #bkgSharedCard{display:none;}
-/* v3.31: 購買契約 (左の余白) */
-.pc-panel{position:fixed;left:10px;top:50%;transform:translateY(-50%);width:calc((100vw - min(100vw, 1170px)) / 2 - 4px);max-width:230px;z-index:40;
+/* v3.31: 購買契約 (左の余白) — v3.34: 余白の左右中央・画面の高さの中央 */
+.pc-panel{position:fixed;left:calc(((100vw - min(100vw, 1170px)) / 2 + 16px - 210px) / 2 - 4px);top:50%;transform:translateY(-50%);width:210px;z-index:40;
   background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:10px 12px;font-size:11px;color:var(--text2);box-shadow:0 1px 3px rgba(0,0,0,.05);max-height:calc(100vh - 140px);overflow:auto;}
 .pc-ttl{font-size:10px;font-weight:700;letter-spacing:1.5px;color:var(--accent);margin-bottom:6px;}
 .pc-sale{font-size:11px;margin-bottom:8px;color:var(--text3);} .pc-sale b{color:var(--text);font-weight:700;}
@@ -3548,7 +3548,8 @@ LEENAI.init({
   sys: 'B-03',
   // v3.19: 名称変更 — 旧) P/O 発注ツール → BKG案内用メール (画面には旧名を表示しない)
   name: 'BKG案内用メール',
-  version: '3.33',   // v3.33: 購買契約パネルを画面の高さの中央に (右のアイコンと同じ)
+  version: '3.34',   // v3.34: 購買契約パネルを左の余白の左右中央に
+  // v3.33: 購買契約パネルを画面の高さの中央に (右のアイコンと同じ)
   // v3.32: 購買契約パネルの高さを右のアイコンにそろえる
   // v3.31: このブッキングの 購買契約 を左の余白に小さく表示 (COMPASS のブッキング詳細、ID なし)
   // v3.30: NAHA/OKINAWA の ISHIZAKA (石坂) は KUNIYOSHI 扱い (問屋・通関会社)
