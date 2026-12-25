@@ -26,6 +26,13 @@ body{font-family:'Segoe UI','Noto Sans JP',sans-serif;background:var(--bg);color
 .header-user{font-size:12px;background:rgba(79,142,247,.15);color:var(--accent);padding:3px 10px;border-radius:12px;display:none;}
 
 /* ── Tab Bar ── */
+/* v3.19: 右側の縦並びメニュー */
+#app{padding-right:112px;}
+.side-nav{position:fixed;right:14px;top:50%;transform:translateY(-50%);z-index:50;display:flex;flex-direction:column;gap:10px;}
+.side-btn{width:88px;padding:12px 4px 10px;border:1px solid var(--border);border-radius:12px;background:var(--surface);color:var(--text2);cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:11px;font-weight:600;line-height:1.35;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.06);transition:all .15s;}
+.side-btn:hover{border-color:var(--accent);color:var(--accent);}
+.side-btn.active{background:var(--accent);border-color:var(--accent);color:#fff;}
+.side-ico{font-size:24px;line-height:1;}
 .tab-bar{background:var(--surface);border-bottom:1px solid var(--border);display:flex;padding:0 20px;gap:4px;}
 .tab-btn{padding:0 20px;height:var(--tab-h);border:none;background:none;color:var(--text2);font-size:13px;font-weight:600;cursor:pointer;border-bottom:2px solid transparent;transition:all .15s;display:flex;align-items:center;gap:6px;}
 .tab-btn:hover{color:var(--text);}
@@ -249,17 +256,18 @@ body{font-family:'Segoe UI','Noto Sans JP',sans-serif;background:var(--bg);color
 
 <div id="app" style="display:none">
 <!-- Tab Bar -->
-<div class="tab-bar">
-  <button class="tab-btn active" id="tabBtnA" onclick="switchTab('A')">
-    📦 P/O・搬入票 <span class="tab-badge" id="tabBadgeA">STEP</span>
+<!-- v3.19: 右側の縦並びメニュー (問屋へメール / 通関会社へメール / ドレージへメール) -->
+<nav class="side-nav" aria-label="メールの送り先">
+  <button type="button" class="side-btn active" id="navP" onclick="switchTab('P')" title="ブッキング通知+搬入票・送り状">
+    <span class="side-ico">📦</span><span class="side-lbl">問屋へ<br>メール</span>
   </button>
-  <button class="tab-btn" id="tabBtnB" onclick="switchTab('B')">
-    🛃 通関依頼 <span class="tab-badge" id="tabBadgeB">STEP</span>
+  <button type="button" class="side-btn" id="navB" onclick="switchTab('B')" title="通関依頼">
+    <span class="side-ico">🛃</span><span class="side-lbl">通関会社へ<br>メール</span>
   </button>
-  <button class="tab-btn" id="tabBtnC" onclick="switchTab('C')">
-    📅 スケジュール確認 <span class="tab-badge" id="tabBadgeC">B-03-C</span>
+  <button type="button" class="side-btn" id="navD" onclick="switchTab('D')" title="P/O・配車確認書">
+    <span class="side-ico">🚚</span><span class="side-lbl">ドレージへ<br>メール</span>
   </button>
-</div>
+</nav>
 
 <!-- ═══════════════ SHARED AREA ═══════════════ -->
 <div class="main" id="sharedArea">
@@ -306,7 +314,7 @@ body{font-family:'Segoe UI','Noto Sans JP',sans-serif;background:var(--bg);color
       <div class="card-title"><span class="badge badge-ok">STEP 2</span> ブッキング情報</div>
       <div class="info-grid" id="bkgInfoGrid"></div>
       <div id="domBoxA"></div>
-      <div class="manual-row">
+      <div class="manual-row" id="drayManualRow">
         <div class="manual-group">
           <span class="manual-label">⚠️ 空コンテナ搬出場所 <small style="color:var(--text3)">(WEB申請後確定)</small></span>
           <input class="manual-input" id="pickupLocation" style="width:320px;" placeholder="例: NYK大井VP / 住友倉庫品川B地区VP" oninput="onManualInput(this)">
@@ -323,13 +331,13 @@ body{font-family:'Segoe UI','Noto Sans JP',sans-serif;background:var(--bg);color
     </div>
 
     <!-- ドレー別グループ -->
-    <div class="card">
+    <div class="card" id="drayCardA">
       <div class="card-title"><span class="badge">📋</span> ドレー別グループ <small style="color:var(--text3);font-size:11px;margin-left:4px;">→ P/O・配車確認書</small></div>
       <div id="drayGroups"></div>
     </div>
 
     <!-- Packer別グループ -->
-    <div class="card">
+    <div class="card" id="packerCardA">
       <div class="card-title"><span class="badge" style="background:var(--ok);">📋</span> Packer別グループ <small style="color:var(--text3);font-size:11px;margin-left:4px;">→ 送り状</small></div>
       <div id="fwdSectionA" class="hidden" style="margin-bottom:14px;">
         <div class="section-title">乙仲 — 搬入票・ブッキング通知に表示</div>
@@ -343,10 +351,10 @@ body{font-family:'Segoe UI','Noto Sans JP',sans-serif;background:var(--bg);color
     <div class="card" style="text-align:center;">
       <div style="margin-bottom:12px;font-size:13px;color:var(--text2);">各グループの内容を確認後、書類を生成してください。</div>
       <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
-        <button class="btn btn-primary btn-lg" onclick="printAllHaishaDoc()">📄 全配車確認書</button>
-        <button class="btn btn-ghost btn-lg" onclick="printAllPoDoc()">📄 全P/O</button>
-        <button class="btn btn-lg" style="background:var(--teal,#0d9488);color:#fff;" onclick="printAllBkgNoticeAndHannyuhyo()">📧 全ブッキング通知+搬入票</button>
-        <button class="btn btn-lg" style="background:var(--purple);color:#fff;" onclick="printAllOkurijouAndHannyuhyo()">📄 全送り状+搬入票</button>
+        <button class="btn btn-primary btn-lg mode-d" onclick="printAllHaishaDoc()">📄 全配車確認書</button>
+        <button class="btn btn-ghost btn-lg mode-d" onclick="printAllPoDoc()">📄 全P/O</button>
+        <button class="btn btn-lg mode-p" style="background:var(--teal,#0d9488);color:#fff;" onclick="printAllBkgNoticeAndHannyuhyo()">📧 全ブッキング通知+搬入票</button>
+        <button class="btn btn-lg mode-p" style="background:var(--purple);color:#fff;" onclick="printAllOkurijouAndHannyuhyo()">📄 全送り状+搬入票</button>
       </div>
     </div>
 
@@ -407,74 +415,6 @@ body{font-family:'Segoe UI','Noto Sans JP',sans-serif;background:var(--bg);color
   </div>
 
 </div><!-- /tabB -->
-<!-- ═══════════════ TAB C: スケジュール確認 (B-03-C) ═══════════════ -->
-<div class="main hidden" id="tabC">
-
-  <!-- 검색 조건 -->
-  <div class="card">
-    <div class="card-title"><span class="badge" style="background:var(--info);">B-03-C</span> スケジュール確認 — 検索条件</div>
-    <!-- 로그인 상태 표시 -->
-    <div id="scLoginStatus" style="margin-bottom:12px;display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:8px;background:var(--surface2);border:1px solid var(--border);">
-      <span id="scLoginMsg" style="flex:1;font-size:12px;"></span>
-      <button id="scLoginBtn" class="btn btn-primary btn-sm" onclick="startLogin()" style="display:none;">🔑 COMPASSログイン</button>
-    </div>
-
-    <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-end;">
-      <!-- 기간 -->
-      <div style="display:flex;flex-direction:column;gap:5px;">
-        <span style="font-size:11px;color:var(--text2);font-weight:600;">作業日 From</span>
-        <input type="date" id="scFrom" class="search-input" style="width:160px;padding:8px 10px;">
-      </div>
-      <div style="display:flex;flex-direction:column;gap:5px;">
-        <span style="font-size:11px;color:var(--text2);font-weight:600;">作業日 To <small style="color:var(--warn);">(最大45日)</small></span>
-        <input type="date" id="scTo" class="search-input" style="width:160px;padding:8px 10px;">
-      </div>
-      <!-- 渡し条件 -->
-      <div style="display:flex;flex-direction:column;gap:5px;">
-        <span style="font-size:11px;color:var(--text2);font-weight:600;">渡し条件</span>
-        <select id="scInco" class="staff-select" style="min-width:140px;">
-          <option value="">全て</option>
-          <option value="店頭">店頭渡し</option>
-          <option value="港">港渡し</option>
-        </select>
-      </div>
-      <!-- 表示タイプ -->
-      <div style="display:flex;flex-direction:column;gap:5px;">
-        <span style="font-size:11px;color:var(--text2);font-weight:600;">表示単位</span>
-        <select id="scView" class="staff-select" style="min-width:140px;" onchange="onScViewChange()">
-          <option value="packer">Packer別</option>
-          <option value="dray">ドレー別</option>
-        </select>
-      </div>
-      <button class="btn btn-primary" onclick="doScSearch()" id="scSearchBtn" style="height:38px;">🔍 検索</button>
-    </div>
-    <div id="scAlert" class="status-bar hidden" style="margin-top:10px;"></div>
-  </div>
-
-  <!-- 업체 선택 -->
-  <div class="card hidden" id="scCompanyCard">
-    <div class="card-title" id="scCompanyTitle">📋 業者選択</div>
-    <div id="scCompanyList" style="display:flex;flex-wrap:wrap;gap:8px;"></div>
-  </div>
-
-  <!-- 결과 테이블 -->
-  <div class="card hidden" id="scResultCard">
-    <div class="card-title" style="display:flex;align-items:center;justify-content:space-between;">
-      <span id="scResultTitle">📅 スケジュール</span>
-      <div style="display:flex;gap:8px;">
-        <span id="scTotalBadge" class="badge" style="background:var(--info);font-size:12px;"></span>
-        <button class="btn btn-ghost btn-sm" onclick="exportScCsv()">📥 CSV</button>
-      </div>
-    </div>
-    <div style="overflow-x:auto;">
-      <table id="scTable" style="width:100%;border-collapse:collapse;font-size:12px;">
-        <thead id="scThead" style="position:sticky;top:0;z-index:10;"></thead>
-        <tbody id="scTbody"></tbody>
-      </table>
-    </div>
-  </div>
-
-</div><!-- /tabC -->
 </div><!-- /app -->
 
 
@@ -504,6 +444,7 @@ const DRAY_MASTER_BY_ID   = {}; // 同上
 const S = {
   // 공유
   currentTab: 'A',
+  mailMode: 'P',       // v3.19: P 問屋 / B 通関会社 / D ドレージ
   rootHandle: null,
   staffList: [],
   currentStaff: null,
@@ -601,17 +542,21 @@ async function dbSet(key, val) {
 // ══════════════════════════════════════════
 // TAB 전환
 // ══════════════════════════════════════════
+// v3.19: P = 問屋へメール / B = 通関会社へメール / D = ドレージへメール
+// P と D は同じ検索結果 (旧タブ A) を使い、表示するカードだけ切り替える (再検索不要)
 function switchTab(tab) {
-  S.currentTab = tab;
-  document.getElementById('tabBtnA').classList.toggle('active', tab==='A');
-  document.getElementById('tabBtnB').classList.toggle('active', tab==='B');
-  document.getElementById('tabBtnC').classList.toggle('active', tab==='C');
-  document.getElementById('tabA').classList.toggle('hidden', tab!=='A');
+  if (tab === 'A') tab = 'P';
+  S.mailMode = tab;
+  S.currentTab = tab === 'B' ? 'B' : 'A';
+  ['P','B','D'].forEach(k => { const el = document.getElementById('nav'+k); if (el) el.classList.toggle('active', k===tab); });
+  document.getElementById('tabA').classList.toggle('hidden', tab==='B');
   document.getElementById('tabB').classList.toggle('hidden', tab!=='B');
-  document.getElementById('tabC').classList.toggle('hidden', tab!=='C');
-  const bkgCard = document.getElementById('bkgSearchCard');
-  if (bkgCard) bkgCard.classList.toggle('hidden', tab==='C');
-  if (tab==='C') updateScLoginStatus();
+  const show = (id, on) => { const el = document.getElementById(id); if (el) el.classList.toggle('hidden', !on); };
+  show('drayCardA',     tab==='D');
+  show('drayManualRow', tab==='D');
+  show('packerCardA',   tab==='P');
+  document.querySelectorAll('#tabA .mode-d').forEach(el => el.classList.toggle('hidden', tab!=='D'));
+  document.querySelectorAll('#tabA .mode-p').forEach(el => el.classList.toggle('hidden', tab!=='P'));
 }
 
 // ══════════════════════════════════════════
@@ -3275,279 +3220,6 @@ function printAllOkurijouAndHannyuhyo() {
 
 
 
-// 탭C 로그인 상태 표시 업데이트
-function updateScLoginStatus() {
-  const msg = document.getElementById('scLoginMsg');
-  const btn = document.getElementById('scLoginBtn');
-  if (!msg) return;
-  if (LEENAI.auth.status.dataverse === 'ok') {
-    msg.innerHTML = '✅ <span style="color:var(--ok);">COMPASS接続済み</span>';
-    if (btn) btn.style.display = 'none';
-  } else {
-    msg.innerHTML = '⚠️ <span style="color:var(--warn);">COMPASSにログインしてください。タブAのログインボタン、またはこちらから：</span>';
-    if (btn) btn.style.display = 'inline-flex';
-  }
-}
-
-// ══════════════════════════════════════════
-// ── TAB C: スケジュール確認 (B-03-C) ──
-// ══════════════════════════════════════════
-const SC = {
-  rawData: [],      // API 결과 원본
-  plantMap: {},     // plantGuid → {name, packerName}
-  bkgMap: {},       // bkgGuid → {bkgNo, itemCode, itemJa}
-  filtered: [],     // 渡し필터 후
-  grouped: {},      // 업체별 그룹
-  selected: null,   // 선택된 업체
-  viewType: 'packer' // 'packer' | 'dray'
-};
-
-function onScViewChange() {
-  SC.viewType = document.getElementById('scView').value;
-}
-
-function showScAlert(msg, type='err') {
-  const el = document.getElementById('scAlert');
-  el.className = 'status-bar ' + type;
-  el.textContent = (type==='err'?'⚠️ ':type==='ok'?'✅ ':'ℹ️ ') + msg;
-  el.classList.remove('hidden');
-}
-
-async function doScSearch() {
-  const from = document.getElementById('scFrom').value;
-  const to   = document.getElementById('scTo').value;
-  const inco = document.getElementById('scInco').value;
-  SC.viewType = document.getElementById('scView').value;
-
-  // 유효성 검사
-  if (!from || !to) { showScAlert('期間を入力してください'); return; }
-  const diffDays = (new Date(to) - new Date(from)) / 86400000;
-  if (diffDays < 0) { showScAlert('終了日は開始日より後にしてください'); return; }
-  if (diffDays > 45) { showScAlert('期間は最大45日です。終了日を調整してください', 'warn'); return; }
-  S.accessToken = await LEENAI.auth.token('dataverse'); if (!S.accessToken) {
-    showScAlert('COMPASSログインが必要です。タブAでログインしてください'); return;
-  }
-
-  document.getElementById('scAlert').classList.add('hidden');
-  document.getElementById('scCompanyCard').classList.add('hidden');
-  document.getElementById('scResultCard').classList.add('hidden');
-  document.getElementById('scSearchBtn').disabled = true;
-  showLoading('スケジュール取得中...');
-
-  try {
-    // ① 기간 내 컨테이너 데이터 조회
-    const fromDt = from + 'T00:00:00Z';
-    const toDt   = to   + 'T23:59:59Z';
-    const filter = `crcf9_work_date ge ${fromDt} and crcf9_work_date le ${toDt}`;
-    const fields = 'crcf9_container_informationid,crcf9_container_no,crcf9_work_date,crcf9_work_time,crcf9_incoterms,crcf9_type,_crcf9_parker_plant_id_value,_crcf9_dray_id_value,_crcf9_booking_id_value,_crcf9_item_id_value';
-
-    showLoading('コンテナデータ取得中...');
-    const res = await dvGet(`crcf9_container_informations?$filter=${filter}&$select=${fields}&$top=2000`);
-    let rows = (res.value || []).filter(r => r.crcf9_incoterms !== '国内転売');
-
-    // 渡し필터
-    if (inco) rows = rows.filter(r => (r.crcf9_incoterms||'').includes(inco));
-    SC.rawData = rows;
-
-    if (!rows.length) { showScAlert('該当データがありません', 'warn'); return; }
-
-    // ② Plant 마스터 일괄 조회 (Plant명만 조회)
-    showLoading('営業所情報取得中...');
-    const plantGuids = [...new Set(rows.map(r=>r['_crcf9_parker_plant_id_value']).filter(Boolean))];
-    SC.plantMap = {};
-    await Promise.all(plantGuids.map(async g => {
-      try {
-        const d = await dvGet(`crcf9_packer_plants(${g})?$select=crcf9_plant`);
-        const plantName = d.crcf9_plant || '';
-        // Packer명: M_PACKER_ADDR(엑셀)에서 Plant명으로 매핑 → API 추가 호출 불필요
-        const packerName = S.plantAddrMap[plantName]?.packer_name || plantName.replace(/（.*?）|\(.*?\)/g,'').trim() || '(不明)';
-        SC.plantMap[g] = { name: plantName || '(不明)', packerName };
-      } catch { SC.plantMap[g] = { name: '(不明)', packerName: '(不明)' }; }
-    }));
-
-    // ③ 品目 (cr49f_items) — Dataverse から直接取得 (Excel依存廃止)
-    showLoading('品目情報取得中...');
-    const scItemGuids = [...new Set(rows.map(r=>r['_crcf9_item_id_value']).filter(Boolean))];
-    const scItemMap = {};
-    await Promise.all(scItemGuids.map(async g => {
-      try {
-        const d = await dvGet(`cr49f_items(${g})?$select=cr49f_item,crcf9_item_japan,cr49f_item_name`);
-        scItemMap[g.toUpperCase()] = d;
-      } catch(e) { console.warn('sc item fetch fail:', g, e.message); }
-    }));
-    // 各CTに品目情報をアサイン
-    for (const row of rows) {
-      const iGuid = (row['_crcf9_item_id_value'] || '').toUpperCase();
-      const iData = iGuid ? scItemMap[iGuid] : null;
-      row._itemCode = iData?.cr49f_item      || '';
-      row._itemJa   = iData?.crcf9_item_japan || ITEM_JA_MAP[row._itemCode] || iData?.cr49f_item_name || '';
-      row._itemStr  = row._itemCode && row._itemJa
-        ? `${row._itemCode} / ${row._itemJa}`
-        : (row._itemCode || row._itemJa || '');
-    }
-
-    // ④ BKG情報 — Dataverse から取得 (BKG No + 船名のみ)
-    showLoading('ブッキング情報照合中...');
-    SC.bkgMap = {};
-    const scBkgGuids = [...new Set(rows.map(r=>r['_crcf9_booking_id_value']).filter(Boolean))];
-    await Promise.all(scBkgGuids.map(async g => {
-      try {
-        const d = await dvGet(`cr49f_bookings(${g})?$select=cr49f_booking_no,cr49f_main_ship_name`);
-        SC.bkgMap[g] = { bkgNo: d.cr49f_booking_no || '', ship: d.cr49f_main_ship_name || '' };
-      } catch { SC.bkgMap[g] = { bkgNo: '(不明)', ship: '' }; }
-    }));
-
-    // ⑤ 데이터 조합 + 그루핑
-    buildScGroups();
-    renderScCompanyList();
-
-  } catch(e) {
-    showScAlert('エラー: ' + e.message);
-    console.error(e);
-  } finally {
-    hideLoading();
-    document.getElementById('scSearchBtn').disabled = false;
-  }
-}
-
-function buildScGroups() {
-  const grouped = {};
-  for (const row of SC.rawData) {
-    const plantInfo = SC.plantMap[row['_crcf9_parker_plant_id_value']] || {name:'(不明)', packerName:'(不明)'};
-    const drayGuid  = (row['_crcf9_dray_id_value'] || '').toUpperCase();
-    const drayInfo  = DRAY_MASTER_BY_GUID[drayGuid] || {short:'(不明)', name:'(不明)'};
-    const bkgInfo   = SC.bkgMap[row['_crcf9_booking_id_value']] || {bkgNo:'(不明)', ship:''};
-
-    const enriched = { ...row, _plant: plantInfo, _dray: drayInfo, _bkg: bkgInfo };
-
-    const key = SC.viewType === 'packer'
-      ? plantInfo.packerName
-      : (drayInfo.name || drayInfo.short || '(不明)');
-
-    if (!grouped[key]) grouped[key] = [];
-    grouped[key].push(enriched);
-  }
-  SC.grouped = grouped;
-}
-
-function renderScCompanyList() {
-  const card  = document.getElementById('scCompanyCard');
-  const title = document.getElementById('scCompanyTitle');
-  const list  = document.getElementById('scCompanyList');
-
-  const label = SC.viewType === 'packer' ? 'Packer' : 'ドレー業者';
-  title.innerHTML = `📋 ${label}選択 — <small style="color:var(--text2);font-weight:400;">${Object.keys(SC.grouped).length}社 / 合計 ${SC.rawData.length}本</small>`;
-
-  list.innerHTML = '';
-  const sorted = Object.entries(SC.grouped).sort((a,b) => b[1].length - a[1].length);
-  sorted.forEach(([name, rows]) => {
-    const btn = document.createElement('button');
-    btn.className = 'sc-company-btn';
-    btn.innerHTML = escH(name) + `<span class="cnt">${rows.length}本</span>`;
-    btn.onclick = () => {
-      list.querySelectorAll('.sc-company-btn').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      SC.selected = name;
-      renderScResult(name, rows);
-    };
-    list.appendChild(btn);
-  });
-  card.classList.remove('hidden');
-}
-
-function renderScResult(companyName, rows) {
-  const card   = document.getElementById('scResultCard');
-  const title  = document.getElementById('scResultTitle');
-  const badge  = document.getElementById('scTotalBadge');
-  const thead  = document.getElementById('scThead');
-  const tbody  = document.getElementById('scTbody');
-
-  const isPacker = SC.viewType === 'packer';
-
-  title.textContent = `📅 ${companyName}`;
-  badge.textContent = `合計 ${rows.length} 本`;
-
-  // 일자+시각 정렬
-  const sorted = [...rows].sort((a,b) => {
-    const da = (a.crcf9_work_date||'') + (a.crcf9_work_time||'');
-    const db = (b.crcf9_work_date||'') + (b.crcf9_work_time||'');
-    return da.localeCompare(db);
-  });
-
-  // 헤더
-  const cols = isPacker
-    ? ['作業日', '時刻', 'Plant(営業所)', 'ドレー', 'BKG番号', 'アイテム', 'コンテナ種別', '本数']
-    : ['作業日', '時刻', 'Packer', 'Plant(営業所)', 'BKG番号', 'アイテム', 'コンテナ種別', '本数'];
-  thead.innerHTML = `<tr class="sc-table-head">${cols.map(h=>`<th>${h}</th>`).join('')}</tr>`;
-
-  // 바디 (일자별 그룹 색상)
-  let prevDate = '';
-  tbody.innerHTML = sorted.map(r => {
-    const dateStr = fmtDate(r.crcf9_work_date);
-    const isNewDate = dateStr !== prevDate;
-    if (isNewDate) prevDate = dateStr;
-    const rowClass = isNewDate ? 'sc-table-row sc-date-group' : 'sc-table-row';
-    const plant = r._plant?.name || '(不明)';
-    const dray  = r._dray?.short || r._dray?.name || '(不明)';
-    const packer= r._plant?.packerName || '(不明)';
-    const bkg   = r._bkg?.bkgNo || '(不明)';
-    const type  = r.crcf9_type || '';
-    const time  = r.crcf9_work_time || '—';
-
-    const item  = r._itemStr || r._bkg?.item || '';
-    const cells = isPacker
-      ? [dateStr, time, plant, dray, bkg, item, type, '1']
-      : [dateStr, time, packer, plant, bkg, item, type, '1'];
-
-    return `<tr class="${rowClass}">${cells.map(v=>`<td>${escH(String(v))}</td>`).join('')}</tr>`;
-  }).join('');
-
-  // 합계행
-  tbody.innerHTML += `<tr class="sc-total-row">
-    <td colspan="${cols.length-1}" style="text-align:right;">合　計</td>
-    <td>${rows.length} 本</td>
-  </tr>`;
-
-  card.classList.remove('hidden');
-  card.scrollIntoView({ behavior: 'smooth' });
-}
-
-function exportScCsv() {
-  if (!SC.selected) return;
-  const rows = SC.grouped[SC.selected] || [];
-  const isPacker = SC.viewType === 'packer';
-  const headers = isPacker
-    ? ['作業日','時刻','Plant','ドレー','BKG番号','アイテム','コンテナ種別','本数']
-    : ['作業日','時刻','Packer','Plant','BKG番号','アイテム','コンテナ種別','本数'];
-  const sorted = [...rows].sort((a,b) => {
-    const da = (a.crcf9_work_date||'') + (a.crcf9_work_time||'');
-    const db = (b.crcf9_work_date||'') + (b.crcf9_work_time||'');
-    return da.localeCompare(db);
-  });
-  const lines = [headers.join(',')];
-  sorted.forEach(r => {
-    const plant  = r._plant?.name || '';
-    const dray   = r._dray?.short || r._dray?.name || '';
-    const packer = r._plant?.packerName || '';
-    const bkg    = r._bkg?.bkgNo || '';
-    const csvItem = r._itemStr || r._bkg?.item || '';
-    const cells  = isPacker
-      ? [fmtDate(r.crcf9_work_date), r.crcf9_work_time||'', plant, dray, bkg, csvItem, r.crcf9_type||'', '1']
-      : [fmtDate(r.crcf9_work_date), r.crcf9_work_time||'', packer, plant, bkg, csvItem, r.crcf9_type||'', '1'];
-    lines.push(cells.map(v => `"${String(v).replace(/"/g,'""')}"`).join(','));
-  });
-  const bom = '﻿';
-  const blob = new Blob([bom + lines.join('\n')], {type:'text/csv;charset=utf-8'});
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `スケジュール_${SC.dateFrom||''}_${SC.dateTo||''}.csv`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
-}
-
 async function startTool() {
   var u = LEENAI.user;
   if (u && u.name) {
@@ -3561,15 +3233,17 @@ async function startTool() {
   S.loggedInUser  = (u && u.name) ? { name: u.name } : null;
   tryAutoSelectStaff();
   buildStaffSelector(S.staffList);
+  switchTab('P');   // v3.19: 最初は「問屋へメール」
   try { await loadExcelFromSharePoint(); } catch(e) { console.warn('SP:', e.message); }
 }
 
 LEENAI.init({
   sys: 'B-03',
-  name: 'P/O 発注ツール',
-  version: '3.18',   // v3.18: STEP 2 (マスター) カードを廃止 — BKG検索 の右上に小さく表示・失敗時だけ警告カード。STEP 番号を 1 から   // v3.17: 通関依頼メール本文から I/V NO 行を削除 (I/V 番号は変わることが多いため)
-  date: '2026-12-22',
-  desc: 'P/O 発注・搬入票・通関依頼・スケジュール統合ツール',
+  // v3.19: 名称変更 — 旧) P/O 発注ツール → BKG案内用メール (画面には旧名を表示しない)
+  name: 'BKG案内用メール',
+  version: '3.19',   // v3.19: 名称 BKG案内用メール (旧 P/O 発注ツール)・右側に縦メニュー 3 つ・スケジュール確認 (B-03-C) を削除
+  date: '2026-12-25',
+  desc: '問屋・通関会社・ドレージへの BKG 案内メール (ブッキング通知・搬入票・送り状・通関依頼・P/O・配車確認書)',
   onReady: startTool,
   redirectUri: 'https://mhlee205.github.io/PO_TOOL/',
   needGraph: true
