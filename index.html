@@ -1916,7 +1916,8 @@ function buildResultBFromDV(bkg, carrier, pol, pod, cts, wp) {
 
   const plantGroups = {}, itemGroups = {};
   for (const ct of cts) {
-    const plant      = ct._plantName  || '';
+    // v3.28: 営業所が空の CT は 業者 (購買契約の Packer) ごとに分ける — 以前は空の営業所を 1 つにまとめ、最初の CT の業者名で表示していた
+    const plant      = ct._plantName  || ('\u0000PK:' + (ct._packerName || ''));
     const packerName = ct._packerName || '';
     const itemCode   = ct._itemCode   || '';
     const itemJa     = ct._itemJa     || '';
@@ -1979,7 +1980,8 @@ function renderResultB() {
   paintFwdNoteB();   // v3.14
 
   document.getElementById('ctTotalB').textContent = b.totalCt;
-  document.getElementById('packerBodyB').innerHTML=Object.entries(b.plantGroups).map(([plant,pg])=>{
+  document.getElementById('packerBodyB').innerHTML=Object.entries(b.plantGroups).map(([plantKey,pg])=>{
+    const plant = plantKey.startsWith('\u0000PK:') ? '' : plantKey;   // v3.28: 営業所なし (業者ごとの行)
     const addr=pg.address||S.plantAddrMap[plant]?.address||`<span class="addr-missing">住所未登録</span>`;
     return `<tr><td>${escH(pg.packer_name)}<br><small style="color:var(--text2);">${escH(plant)}</small></td><td>${addr}</td><td style="text-align:right;"><span class="type-badge">${pg.ct}本</span></td></tr>`;
   }).join('');
@@ -3375,7 +3377,8 @@ LEENAI.init({
   sys: 'B-03',
   // v3.19: 名称変更 — 旧) P/O 発注ツール → BKG案内用メール (画面には旧名を表示しない)
   name: 'BKG案内用メール',
-  version: '3.27',   // v3.27: メニュー見出しに色の帯
+  version: '3.28',   // v3.28: 通関会社画面の作業場所表 — 営業所が空の CT を業者ごとに分けて表示 (以前は 1 行にまとめていた)
+  // v3.27: メニュー見出しに色の帯
   // v3.26: ブッキング情報を検索のすぐ下に固定 (3 画面共通)・その下にメニュー見出し
   // v3.25: 右メニューを余白の中央へ
   // v3.24: メニュー切替で同じ BKG の 通関会社/ドレージ 画面を直接開く・右メニューを右端へ
