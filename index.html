@@ -54,13 +54,19 @@ body{font-family:'Segoe UI','Noto Sans JP',sans-serif;background:var(--bg);color
 .result-card{border:none!important;padding:0!important;background:transparent!important;}
 .section-title,.group-section-title{color:var(--text2);}
 .mail-row-label{width:140px;}
-/* v3.21: 検索カードはシンプルに */
-#bkgSearchCard{padding:14px 16px;}
-#bkgSearchCard .search-clear{padding-left:14px;padding-right:14px;}
+/* v3.23: 検索カードは B-03G (P/O申請ガイド) と同じ見た目 */
+#bkgSearchCard{border-radius:14px;padding:22px 24px;}
+#bkgSearchCard .panel-label{font-size:10px;font-weight:700;letter-spacing:3px;color:var(--accent);text-transform:uppercase;margin-bottom:10px;}
+#bkgSearchCard .search-row{align-items:center;}
+#bkgSearchCard .search-input{padding:10px 16px;font-size:14px;font-family:'Consolas','Courier New',monospace;letter-spacing:1px;}
+#bkgSearchCard .search-input::placeholder{font-family:var(--font,'Segoe UI','Noto Sans JP',sans-serif);letter-spacing:0;}
+#bkgSearchCard #searchBtn{padding:10px 22px;background:var(--accent);font-size:13px;font-weight:700;}
+#bkgSearchCard #searchBtn:hover{filter:none;opacity:.85;}
+#bkgSearchCard .search-clear{padding:9px 12px;background:transparent;border-color:transparent;color:var(--text3);}
+#bkgSearchCard .search-clear:hover{color:var(--accent);}
 /* v3.21: 最初の画面 (検索結果なし) — 検索とアイコン 3 つを画面の中央にまとめて表示 (表示のみ。検索の処理は変えない) */
 
-#app.landing #bkgSearchCard{width:100%;max-width:620px;margin:calc(50vh - 190px) auto 0;padding:18px 20px;box-shadow:0 6px 24px rgba(0,0,0,.07);}
-#app.landing #bkgSearchCard .search-input{font-size:15px;padding:13px 16px;}
+#app.landing #bkgSearchCard{width:100%;max-width:620px;margin:calc(50vh - 200px) auto 0;box-shadow:0 6px 24px rgba(0,0,0,.07);}
 #app.landing .side-nav{right:auto;left:50%;top:calc(50vh + 20px);transform:translateX(-50%);flex-direction:row;gap:18px;}
 #app.landing .side-btn{width:150px;padding:20px 8px 16px;font-size:13px;gap:10px;}
 #app.landing .side-btn .side-ico{font-size:34px;}
@@ -316,12 +322,13 @@ body{font-family:'Segoe UI','Noto Sans JP',sans-serif;background:var(--bg);color
 
   <!-- BKG 검색 -->
   <div class="card" id="bkgSearchCard">
-    <!-- v3.21: シンプルな検索 (見出し・STEP なし。マスターの「更新」はヘッダーのユーザー名の横へ) -->
+    <!-- v3.23: 検索の見た目は B-03G (P/O申請ガイド) と同じ -->
+    <div class="panel-label">🔍 COMPASS ブッキング検索</div>
     <div class="search-row">
       <input class="search-input" id="searchInput" type="text"
-        placeholder="BKG No または I/V No"
+        placeholder="BKG No または Invoice No を入力  例：SNKO040260600193"
         onkeydown="if(event.key==='Enter')doSearch()">
-      <button class="btn btn-primary" onclick="doSearch()" id="searchBtn">🔍 検索</button>
+      <button class="btn btn-primary" onclick="doSearch()" id="searchBtn">検索</button>
       <button class="btn btn-ghost search-clear" onclick="clearAll()" title="クリア">✕</button>
     </div>
     <div id="searchAlert" class="status-bar hidden" style="margin-top:10px;"></div>
@@ -3300,7 +3307,8 @@ LEENAI.init({
   sys: 'B-03',
   // v3.19: 名称変更 — 旧) P/O 発注ツール → BKG案内用メール (画面には旧名を表示しない)
   name: 'BKG案内用メール',
-  version: '3.22',   // v3.22: 3 つの画面 (問屋・通関会社・ドレージ) のデザインを統一
+  version: '3.23',   // v3.23: 検索の見た目を B-03G と統一
+  // v3.22: 3 つの画面 (問屋・通関会社・ドレージ) のデザインを統一
   // v3.21: 検索をシンプルに・「⟳ 更新」をユーザー名の横へ・最初の画面は検索とアイコンを中央にまとめる
   // v3.20: 最初の画面は BKG検索 (中央) と右のアイコンだけ
   // v3.19: 名称 BKG案内用メール (旧 P/O 発注ツール)・右側に縦メニュー 3 つ・スケジュール確認 (B-03-C) を削除
