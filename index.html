@@ -28,8 +28,8 @@ body{font-family:'Segoe UI','Noto Sans JP',sans-serif;background:var(--bg);color
 /* ── Tab Bar ── */
 /* v3.19: 右側の縦並びメニュー */
 /* v3.22: 右メニューの分の余白は本文だけに付ける (ヘッダーは全幅のまま) */
-#app:not(.landing) > .main{max-width:1170px;padding-right:136px;}
-.side-nav{position:fixed;right:14px;top:50%;transform:translateY(-50%);z-index:50;display:flex;flex-direction:column;gap:10px;}
+#app:not(.landing) > .main{max-width:1170px;padding-right:120px;}
+.side-nav{position:fixed;right:6px;top:50%;transform:translateY(-50%);z-index:50;display:flex;flex-direction:column;gap:10px;}
 .side-btn{width:88px;padding:12px 4px 10px;border:1px solid var(--border);border-radius:12px;background:var(--surface);color:var(--text2);cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:11px;font-weight:600;line-height:1.35;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.06);transition:all .15s;}
 .side-btn:hover{border-color:var(--accent);color:var(--accent);}
 .side-btn.active{background:var(--accent);border-color:var(--accent);color:#fff;}
@@ -600,6 +600,16 @@ function switchTab(tab) {
   document.querySelectorAll('#tabA .mode-d').forEach(el => el.classList.toggle('hidden', tab!=='D'));
   document.querySelectorAll('#tabA .mode-p').forEach(el => el.classList.toggle('hidden', tab!=='P'));
   updateLanding();
+  // v3.24: 検索済みの BKG があれば、切り替えた画面でも同じ BKG をそのまま開く (通関会社・ドレージへ直接移動)
+  const inp = document.getElementById('searchInput');
+  let kwNow = (inp?.value || '').trim().toUpperCase();
+  // 問屋・ドレージ側の検索は BKG No のみ対応 → 通関会社側を I/V No で開いていたら、その BKG No で開く
+  if (S.currentTab === 'A' && kwNow && (S.searchedKw || {}).B === kwNow && S.currentBkgB && S.currentBkgB.bkgNo && S.currentBkgB.bkgNo.toUpperCase() !== kwNow) {
+    kwNow = S.currentBkgB.bkgNo.toUpperCase();
+    inp.value = kwNow;
+    S.searchedKw.B = kwNow;
+  }
+  if (kwNow && (S.searchedKw || {})[S.currentTab] !== kwNow) doSearch();
 }
 // v3.20: 選んだメニューに検索結果がまだ無いときは「最初の画面」(BKG検索 + 右のアイコンだけ)。表示の切り替えのみ
 function updateLanding() {
@@ -777,6 +787,9 @@ async function loadExcelFromSharePoint() {
 // BKG 검색 — 탭 분기
 // ══════════════════════════════════════════
 function doSearch() {
+  // v3.24: どの画面 (A = 問屋・ドレージ / B = 通関会社) をどの番号で検索したか覚える → メニュー切替時に同じ BKG を自動で開く
+  S.searchedKw = S.searchedKw || {};
+  S.searchedKw[S.currentTab] = document.getElementById('searchInput').value.trim().toUpperCase();
   if (S.currentTab === 'A') searchBkgDV();
   else searchBkgB();
 }
@@ -786,6 +799,7 @@ function clearAll() {
   document.getElementById('resultAreaA').classList.add('hidden');
   document.getElementById('resultAreaB').classList.add('hidden');
   S.currentBooking = null; S.currentBkgB = null;
+  S.searchedKw = {};   // v3.24
 }
 
 // ══════════════════════════════════════════
@@ -3307,7 +3321,8 @@ LEENAI.init({
   sys: 'B-03',
   // v3.19: 名称変更 — 旧) P/O 発注ツール → BKG案内用メール (画面には旧名を表示しない)
   name: 'BKG案内用メール',
-  version: '3.23',   // v3.23: 検索の見た目を B-03G と統一
+  version: '3.24',   // v3.24: メニュー切替で同じ BKG の 通関会社/ドレージ 画面を直接開く・右メニューを右端へ
+  // v3.23: 検索の見た目を B-03G と統一
   // v3.22: 3 つの画面 (問屋・通関会社・ドレージ) のデザインを統一
   // v3.21: 検索をシンプルに・「⟳ 更新」をユーザー名の横へ・最初の画面は検索とアイコンを中央にまとめる
   // v3.20: 最初の画面は BKG検索 (中央) と右のアイコンだけ
