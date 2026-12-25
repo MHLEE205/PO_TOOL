@@ -26,10 +26,10 @@ body{font-family:'Segoe UI','Noto Sans JP',sans-serif;background:var(--bg);color
 .header-user{font-size:12px;background:rgba(79,142,247,.15);color:var(--accent);padding:3px 10px;border-radius:12px;display:none;}
 
 /* ── Tab Bar ── */
-/* v3.19: 右側の縦並びメニュー */
+/* v3.19: 右側の縦並びメニュー (v3.25: 本文の右端と画面の右端のあいだの余白の中央に置く) */
 /* v3.22: 右メニューの分の余白は本文だけに付ける (ヘッダーは全幅のまま) */
 #app:not(.landing) > .main{max-width:1170px;padding-right:120px;}
-.side-nav{position:fixed;right:6px;top:50%;transform:translateY(-50%);z-index:50;display:flex;flex-direction:column;gap:10px;}
+.side-nav{position:fixed;right:calc((100vw - min(100vw, 1170px)) / 4 + 20px);top:50%;transform:translateY(-50%);z-index:50;display:flex;flex-direction:column;gap:10px;}
 .side-btn{width:88px;padding:12px 4px 10px;border:1px solid var(--border);border-radius:12px;background:var(--surface);color:var(--text2);cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:11px;font-weight:600;line-height:1.35;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.06);transition:all .15s;}
 .side-btn:hover{border-color:var(--accent);color:var(--accent);}
 .side-btn.active{background:var(--accent);border-color:var(--accent);color:#fff;}
@@ -3321,7 +3321,8 @@ LEENAI.init({
   sys: 'B-03',
   // v3.19: 名称変更 — 旧) P/O 発注ツール → BKG案内用メール (画面には旧名を表示しない)
   name: 'BKG案内用メール',
-  version: '3.24',   // v3.24: メニュー切替で同じ BKG の 通関会社/ドレージ 画面を直接開く・右メニューを右端へ
+  version: '3.25',   // v3.25: 右メニューを余白の中央へ
+  // v3.24: メニュー切替で同じ BKG の 通関会社/ドレージ 画面を直接開く・右メニューを右端へ
   // v3.23: 検索の見た目を B-03G と統一
   // v3.22: 3 つの画面 (問屋・通関会社・ドレージ) のデザインを統一
   // v3.21: 検索をシンプルに・「⟳ 更新」をユーザー名の横へ・最初の画面は検索とアイコンを中央にまとめる
