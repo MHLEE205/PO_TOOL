@@ -35,10 +35,13 @@ body{font-family:'Segoe UI','Noto Sans JP',sans-serif;background:var(--bg);color
 .side-btn.active{background:var(--accent);border-color:var(--accent);color:#fff;}
 .side-ico{font-size:24px;line-height:1;}
 /* v3.22: 3 つの画面のデザインを統一 */
-.mode-head{display:flex;align-items:baseline;gap:10px;padding:4px 4px 0;}
-.mode-head-ico{font-size:22px;align-self:center;}
-.mode-head-ttl{font-size:18px;font-weight:800;color:var(--text);}
-.mode-head-sub{font-size:12px;color:var(--text3);}
+/* v3.27: メニュー見出しに色の帯を付けて目立たせる */
+.mode-head{display:flex;align-items:center;gap:12px;padding:12px 18px;border-radius:var(--radius);
+  background:linear-gradient(90deg, rgba(15,108,189,.16), rgba(15,108,189,.04));border-left:5px solid var(--accent);
+  box-shadow:0 2px 8px rgba(15,108,189,.12);}
+.mode-head-ico{font-size:24px;}
+.mode-head-ttl{font-size:18px;font-weight:800;color:var(--accent);}
+.mode-head-sub{font-size:12px;color:var(--text2);}
 #app.landing .mode-head{display:none;}
 #app.landing #bkgSharedCard{display:none;}
 /* v3.22: 下の「✦ Powered by LEENAI Automation System」はアイコンに隠れないよう、常に画面のいちばん下に表示 */
@@ -47,7 +50,7 @@ body{font-family:'Segoe UI','Noto Sans JP',sans-serif;background:var(--bg);color
 #app > .ln-footer{margin-top:auto;}
 #resultAreaA,#resultAreaB{display:flex;flex-direction:column;gap:16px;}
 #tabA,#tabB{padding-top:0;}
-.mode-head{margin-bottom:-4px;}
+
 .card-sub{font-size:11px;font-weight:500;color:var(--text3);text-transform:none;letter-spacing:0;}
 .action-row{display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end;}
 .card-title .badge{background:var(--accent);color:#fff;}
@@ -3372,7 +3375,8 @@ LEENAI.init({
   sys: 'B-03',
   // v3.19: 名称変更 — 旧) P/O 発注ツール → BKG案内用メール (画面には旧名を表示しない)
   name: 'BKG案内用メール',
-  version: '3.26',   // v3.26: ブッキング情報を検索のすぐ下に固定 (3 画面共通)・その下にメニュー見出し
+  version: '3.27',   // v3.27: メニュー見出しに色の帯
+  // v3.26: ブッキング情報を検索のすぐ下に固定 (3 画面共通)・その下にメニュー見出し
   // v3.25: 右メニューを余白の中央へ
   // v3.24: メニュー切替で同じ BKG の 通関会社/ドレージ 画面を直接開く・右メニューを右端へ
   // v3.23: 検索の見た目を B-03G と統一
