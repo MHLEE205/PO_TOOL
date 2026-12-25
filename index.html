@@ -315,16 +315,16 @@ body{font-family:'Segoe UI','Noto Sans JP',sans-serif;background:var(--bg);color
 
 <div id="app" style="display:none">
 <!-- Tab Bar -->
-<!-- v3.19: 右側の縦並びメニュー (問屋へメール / 通関会社へメール / ドレージへメール) -->
-<nav class="side-nav" aria-label="メールの送り先">
+<!-- v3.19: 右側の縦並びメニュー (v3.35: 問屋連絡 / 通関連絡 / ドレージ連絡) -->
+<nav class="side-nav" aria-label="連絡先">
   <button type="button" class="side-btn active" id="navP" onclick="switchTab('P')" title="ブッキング通知+搬入票・送り状">
-    <span class="side-ico">📦</span><span class="side-lbl">問屋へ<br>メール</span>
+    <span class="side-ico">📦</span><span class="side-lbl">問屋連絡</span>
   </button>
   <button type="button" class="side-btn" id="navB" onclick="switchTab('B')" title="通関依頼">
-    <span class="side-ico">🛃</span><span class="side-lbl">通関会社へ<br>メール</span>
+    <span class="side-ico">🛃</span><span class="side-lbl">通関連絡</span>
   </button>
   <button type="button" class="side-btn" id="navD" onclick="switchTab('D')" title="P/O・配車確認書">
-    <span class="side-ico">🚚</span><span class="side-lbl">ドレージへ<br>メール</span>
+    <span class="side-ico">🚚</span><span class="side-lbl">ドレージ連絡</span>
   </button>
 </nav>
 
@@ -370,7 +370,7 @@ body{font-family:'Segoe UI','Noto Sans JP',sans-serif;background:var(--bg);color
   <!-- v3.22: 今どのメニューか (3 つの画面で同じ見出し) -->
   <div class="mode-head" id="modeHead">
     <span class="mode-head-ico" id="modeHeadIco">📦</span>
-    <span class="mode-head-ttl" id="modeHeadTtl">問屋へメール</span>
+    <span class="mode-head-ttl" id="modeHeadTtl">問屋連絡</span>
     <span class="mode-head-sub" id="modeHeadSub">ブッキング通知+搬入票・送り状</span>
   </div>
 
@@ -624,7 +624,7 @@ function switchTab(tab) {
   S.mailMode = tab;
   S.currentTab = tab === 'B' ? 'B' : 'A';
   ['P','B','D'].forEach(k => { const el = document.getElementById('nav'+k); if (el) el.classList.toggle('active', k===tab); });
-  const MODE_HEAD = { P:['📦','問屋へメール','ブッキング通知+搬入票・送り状'], B:['🛃','通関会社へメール','通関依頼'], D:['🚚','ドレージへメール','P/O・配車確認書'] };   // v3.22
+  const MODE_HEAD = { P:['📦','問屋連絡','ブッキング通知+搬入票・送り状'], B:['🛃','通関連絡','通関依頼'], D:['🚚','ドレージ連絡','P/O・配車確認書'] };   // v3.35: 名称   // v3.22
   const mh = MODE_HEAD[tab];
   if (mh) { document.getElementById('modeHeadIco').textContent = mh[0]; document.getElementById('modeHeadTtl').textContent = mh[1]; document.getElementById('modeHeadSub').textContent = mh[2]; }
   document.getElementById('tabA').classList.toggle('hidden', tab==='B');
@@ -3548,7 +3548,8 @@ LEENAI.init({
   sys: 'B-03',
   // v3.19: 名称変更 — 旧) P/O 発注ツール → BKG案内用メール (画面には旧名を表示しない)
   name: 'BKG案内用メール',
-  version: '3.34',   // v3.34: 購買契約パネルを左の余白の左右中央に
+  version: '3.35',   // v3.35: メニュー名 問屋連絡 / 通関連絡 / ドレージ連絡
+  // v3.34: 購買契約パネルを左の余白の左右中央に
   // v3.33: 購買契約パネルを画面の高さの中央に (右のアイコンと同じ)
   // v3.32: 購買契約パネルの高さを右のアイコンにそろえる
   // v3.31: このブッキングの 購買契約 を左の余白に小さく表示 (COMPASS のブッキング詳細、ID なし)
