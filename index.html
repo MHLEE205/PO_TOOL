@@ -27,17 +27,38 @@ body{font-family:'Segoe UI','Noto Sans JP',sans-serif;background:var(--bg);color
 
 /* ── Tab Bar ── */
 /* v3.19: 右側の縦並びメニュー */
-#app{padding-right:112px;}
+/* v3.22: 右メニューの分の余白は本文だけに付ける (ヘッダーは全幅のまま) */
+#app:not(.landing) > .main{max-width:1170px;padding-right:136px;}
 .side-nav{position:fixed;right:14px;top:50%;transform:translateY(-50%);z-index:50;display:flex;flex-direction:column;gap:10px;}
 .side-btn{width:88px;padding:12px 4px 10px;border:1px solid var(--border);border-radius:12px;background:var(--surface);color:var(--text2);cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:11px;font-weight:600;line-height:1.35;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.06);transition:all .15s;}
 .side-btn:hover{border-color:var(--accent);color:var(--accent);}
 .side-btn.active{background:var(--accent);border-color:var(--accent);color:#fff;}
 .side-ico{font-size:24px;line-height:1;}
+/* v3.22: 3 つの画面のデザインを統一 */
+.mode-head{display:flex;align-items:baseline;gap:10px;padding:4px 4px 0;}
+.mode-head-ico{font-size:22px;align-self:center;}
+.mode-head-ttl{font-size:18px;font-weight:800;color:var(--text);}
+.mode-head-sub{font-size:12px;color:var(--text3);}
+#app.landing .mode-head{display:none;}
+/* v3.22: 下の「✦ Powered by LEENAI Automation System」はアイコンに隠れないよう、常に画面のいちばん下に表示 */
+#app{min-height:100vh;display:flex;flex-direction:column;}
+#app > .main{width:100%;}
+#app > .ln-footer{margin-top:auto;}
+#resultAreaA,#resultAreaB{display:flex;flex-direction:column;gap:16px;}
+#tabA,#tabB{padding-top:0;}
+.mode-head{margin-bottom:-4px;}
+.card-sub{font-size:11px;font-weight:500;color:var(--text3);text-transform:none;letter-spacing:0;}
+.action-row{display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end;}
+.card-title .badge{background:var(--accent);color:#fff;}
+.group-card.dray-card,.group-card.packer-card{border-left:3px solid var(--accent)!important;}
+.result-card{border:none!important;padding:0!important;background:transparent!important;}
+.section-title,.group-section-title{color:var(--text2);}
+.mail-row-label{width:140px;}
 /* v3.21: 検索カードはシンプルに */
 #bkgSearchCard{padding:14px 16px;}
 #bkgSearchCard .search-clear{padding-left:14px;padding-right:14px;}
 /* v3.21: 最初の画面 (検索結果なし) — 検索とアイコン 3 つを画面の中央にまとめて表示 (表示のみ。検索の処理は変えない) */
-#app.landing{padding-right:0;}
+
 #app.landing #bkgSearchCard{width:100%;max-width:620px;margin:calc(50vh - 190px) auto 0;padding:18px 20px;box-shadow:0 6px 24px rgba(0,0,0,.07);}
 #app.landing #bkgSearchCard .search-input{font-size:15px;padding:13px 16px;}
 #app.landing .side-nav{right:auto;left:50%;top:calc(50vh + 20px);transform:translateX(-50%);flex-direction:row;gap:18px;}
@@ -305,6 +326,12 @@ body{font-family:'Segoe UI','Noto Sans JP',sans-serif;background:var(--bg);color
     </div>
     <div id="searchAlert" class="status-bar hidden" style="margin-top:10px;"></div>
   </div>
+  <!-- v3.22: 今どのメニューか (3 つの画面で同じ見出し) -->
+  <div class="mode-head" id="modeHead">
+    <span class="mode-head-ico" id="modeHeadIco">📦</span>
+    <span class="mode-head-ttl" id="modeHeadTtl">問屋へメール</span>
+    <span class="mode-head-sub" id="modeHeadSub">ブッキング通知+搬入票・送り状</span>
+  </div>
 
 </div><!-- /sharedArea -->
 
@@ -316,7 +343,7 @@ body{font-family:'Segoe UI','Noto Sans JP',sans-serif;background:var(--bg);color
 
     <!-- BKG 기본 정보 -->
     <div class="card">
-      <div class="card-title"><span class="badge badge-ok">STEP 1</span> ブッキング情報</div>
+      <div class="card-title"><span class="badge">STEP 1</span> ブッキング情報</div>
       <div class="info-grid" id="bkgInfoGrid"></div>
       <div id="domBoxA"></div>
       <div class="manual-row" id="drayManualRow">
@@ -337,13 +364,13 @@ body{font-family:'Segoe UI','Noto Sans JP',sans-serif;background:var(--bg);color
 
     <!-- ドレー別グループ -->
     <div class="card" id="drayCardA">
-      <div class="card-title"><span class="badge">📋</span> ドレー別グループ <small style="color:var(--text3);font-size:11px;margin-left:4px;">→ P/O・配車確認書</small></div>
+      <div class="card-title"><span class="badge">STEP 2</span> ドレー別 <span class="card-sub">P/O・配車確認書</span></div>
       <div id="drayGroups"></div>
     </div>
 
     <!-- Packer別グループ -->
     <div class="card" id="packerCardA">
-      <div class="card-title"><span class="badge" style="background:var(--ok);">📋</span> Packer別グループ <small style="color:var(--text3);font-size:11px;margin-left:4px;">→ 送り状</small></div>
+      <div class="card-title"><span class="badge">STEP 2</span> Packer別 <span class="card-sub">ブッキング通知+搬入票・送り状</span></div>
       <div id="fwdSectionA" class="hidden" style="margin-bottom:14px;">
         <div class="section-title">乙仲 — 搬入票・ブッキング通知に表示</div>
         <div class="forwarder-selector" id="fwdSelectorA"></div>
@@ -353,13 +380,13 @@ body{font-family:'Segoe UI','Noto Sans JP',sans-serif;background:var(--bg);color
     </div>
 
     <!-- 全書類ボタン -->
-    <div class="card" style="text-align:center;">
-      <div style="margin-bottom:12px;font-size:13px;color:var(--text2);">各グループの内容を確認後、書類を生成してください。</div>
-      <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+    <div class="card">
+      <div class="card-title"><span class="badge">STEP 3</span> まとめて作成 <span class="card-sub">各グループの内容を確認してから</span></div>
+      <div class="action-row">
         <button class="btn btn-primary btn-lg mode-d" onclick="printAllHaishaDoc()">📄 全配車確認書</button>
         <button class="btn btn-ghost btn-lg mode-d" onclick="printAllPoDoc()">📄 全P/O</button>
-        <button class="btn btn-lg mode-p" style="background:var(--teal,#0d9488);color:#fff;" onclick="printAllBkgNoticeAndHannyuhyo()">📧 全ブッキング通知+搬入票</button>
-        <button class="btn btn-lg mode-p" style="background:var(--purple);color:#fff;" onclick="printAllOkurijouAndHannyuhyo()">📄 全送り状+搬入票</button>
+        <button class="btn btn-primary btn-lg mode-p" onclick="printAllBkgNoticeAndHannyuhyo()">📧 全ブッキング通知+搬入票</button>
+        <button class="btn btn-ghost btn-lg mode-p" onclick="printAllOkurijouAndHannyuhyo()">📄 全送り状+搬入票</button>
       </div>
     </div>
 
@@ -371,7 +398,7 @@ body{font-family:'Segoe UI','Noto Sans JP',sans-serif;background:var(--bg);color
 
   <div id="resultAreaB" class="hidden">
     <div class="card">
-      <div class="card-title" id="resultTitleB">📋 ブッキング情報 <span class="badge">STEP 1 — 内容確認</span></div>
+      <div class="card-title" id="resultTitleB"><span class="badge">STEP 1</span> ブッキング情報</div>
       <div class="result-card" id="resultCardB">
         <div>
           <div class="section-title">基本情報 &nbsp; <span id="formatTag"></span></div>
@@ -403,7 +430,7 @@ body{font-family:'Segoe UI','Noto Sans JP',sans-serif;background:var(--bg);color
     </div>
 
     <div class="card">
-      <div class="card-title">✉️ 通関依頼メール <span class="badge">STEP 2 — 送信</span></div>
+      <div class="card-title"><span class="badge">STEP 2</span> 通関依頼メール <span class="card-sub">内容を確認して送信</span></div>
       <div class="mail-preview" id="mailPreviewB">
         <div class="mail-header-row"><span class="mail-label">TO</span><span class="mail-value" id="mailToB"></span></div>
         <div class="mail-header-row"><span class="mail-label">CC</span><span class="mail-value" id="mailCcB"></span></div>
@@ -411,9 +438,9 @@ body{font-family:'Segoe UI','Noto Sans JP',sans-serif;background:var(--bg);color
         <hr class="mail-divider">
         <div class="mail-body" id="mailBodyB"></div>
       </div>
-      <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap;">
-        <button class="btn btn-ok btn-lg" onclick="openOutlookB()">📨 Outlookで開く</button>
-        <button class="btn btn-ghost" onclick="copyBodyB()">📋 本文をコピー</button>
+      <div class="action-row" style="margin-top:14px;">
+        <button class="btn btn-primary btn-lg" onclick="openOutlookB()">📨 Outlookで開く</button>
+        <button class="btn btn-ghost btn-lg" onclick="copyBodyB()">📋 本文をコピー</button>
         <span id="copyMsgB" class="hidden" style="color:var(--ok);font-size:12px;align-self:center;">コピーしました ✓</span>
       </div>
     </div>
@@ -554,6 +581,9 @@ function switchTab(tab) {
   S.mailMode = tab;
   S.currentTab = tab === 'B' ? 'B' : 'A';
   ['P','B','D'].forEach(k => { const el = document.getElementById('nav'+k); if (el) el.classList.toggle('active', k===tab); });
+  const MODE_HEAD = { P:['📦','問屋へメール','ブッキング通知+搬入票・送り状'], B:['🛃','通関会社へメール','通関依頼'], D:['🚚','ドレージへメール','P/O・配車確認書'] };   // v3.22
+  const mh = MODE_HEAD[tab];
+  if (mh) { document.getElementById('modeHeadIco').textContent = mh[0]; document.getElementById('modeHeadTtl').textContent = mh[1]; document.getElementById('modeHeadSub').textContent = mh[2]; }
   document.getElementById('tabA').classList.toggle('hidden', tab==='B');
   document.getElementById('tabB').classList.toggle('hidden', tab!=='B');
   const show = (id, on) => { const el = document.getElementById(id); if (el) el.classList.toggle('hidden', !on); };
@@ -1178,8 +1208,8 @@ function makePackerCard(key, grp, idx) {
       <div class="doc-btn-row">
         <span class="doc-chip chip-ok">✅ 送り状 + 搬入票</span>
         <div style="flex:1;"></div>
-        <button class="btn btn-sm" style="background:var(--teal,#0d9488);color:#fff;" onclick="openBkgNoticeAndHannyuhyo('${uid}')">📧 ブッキング通知+搬入票</button>
-        <button class="btn btn-sm" style="background:var(--purple);color:#fff;" onclick="printOkurijouAndHannyuhyo('${uid}')">📄 送り状 + 搬入票</button>
+        <button class="btn btn-primary btn-sm" onclick="openBkgNoticeAndHannyuhyo('${uid}')">📧 ブッキング通知+搬入票</button>
+        <button class="btn btn-ghost btn-sm" onclick="printOkurijouAndHannyuhyo('${uid}')">📄 送り状 + 搬入票</button>
       </div>
     </div>`;
   return div;
@@ -1852,7 +1882,7 @@ function renderResultB() {
     ['BKG No',b.bkgNo,'accent'],['I/V No',b.ivNo,''],['船社',b.carrier,''],
     ['船名',b.shipName,''],['OPEN',b.cyOpen,''],['CUT',b.cyCut+(b.cutAm?' AM':''),'warn'],
     ['ETD',b.etd,''],['POL',b.pol,''],['POD',b.pod,''],
-  ].map(([l,v,c])=>`<div class="info-item"><span class="info-label">${l}</span><span class="info-value ${c}">${v||'—'}</span></div>`).join('');
+  ].map(([l,v,c])=>`<div class="info-item"><div class="info-label">${l}</div><div class="info-value ${c}">${v||'—'}</div></div>`).join('');   // v3.22: 問屋・ドレージ画面と同じ形
   renderDomBox('B');   // v3.11: 国内転売の入力欄
 
   const cySection=document.getElementById('cySection');
@@ -3270,7 +3300,8 @@ LEENAI.init({
   sys: 'B-03',
   // v3.19: 名称変更 — 旧) P/O 発注ツール → BKG案内用メール (画面には旧名を表示しない)
   name: 'BKG案内用メール',
-  version: '3.21',   // v3.21: 検索をシンプルに・「⟳ 更新」をユーザー名の横へ・最初の画面は検索とアイコンを中央にまとめる
+  version: '3.22',   // v3.22: 3 つの画面 (問屋・通関会社・ドレージ) のデザインを統一
+  // v3.21: 検索をシンプルに・「⟳ 更新」をユーザー名の横へ・最初の画面は検索とアイコンを中央にまとめる
   // v3.20: 最初の画面は BKG検索 (中央) と右のアイコンだけ
   // v3.19: 名称 BKG案内用メール (旧 P/O 発注ツール)・右側に縦メニュー 3 つ・スケジュール確認 (B-03-C) を削除
   date: '2026-12-25',
