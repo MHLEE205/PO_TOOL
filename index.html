@@ -2216,7 +2216,8 @@ function generateMailB() {
   const drayLines = Object.entries(drayGroups).map(([k,n]) => { const [nm,ad,dt,tm] = k.split('|'); return `${nm}：${ad||'住所未登録'}　${dt}${tm?' '+tm:''}　${n}本`; }).join('\n');
 
   // v3.16: 件名は全フォーマット共通 — 新規通関のご依頼:BKG#ILN0052015673, CUT01/07AM (NAHA TO PUSAN, JONP)
-  const subjTitle = split ? (drayage ? '新規通関+ドレージのご依頼' : '新規通関のご依頼(通関のみ)') : '新規通関のご依頼';
+  // v3.37: 件名分け (ヴェリオス) は C-01 が見つけた実績のある旧文言に戻す
+  const subjTitle = split ? (drayage ? '新規通関+ドレージ申請' : '新規通関依頼(通関のみ)') : '新規通関のご依頼';
   const subjItems = Object.keys(b.itemGroups).join(', ');
   const subject = `${subjTitle}:BKG#${b.bkgNo}, CUT${cutShort}${b.cutAm ? 'AM' : ''} (${b.pol} TO ${b.pod}${subjItems ? ', ' + subjItems : ''})`;
   let body;
@@ -3555,7 +3556,8 @@ LEENAI.init({
   sys: 'B-03',
   // v3.19: 名称変更 — 旧) P/O 発注ツール → BKG案内用メール (画面には旧名を表示しない)
   name: 'BKG案内用メール',
-  version: '3.36',   // v3.36: メニューアイコンの色を分ける (問屋 オレンジ / 通関 青 / ドレージ 緑)
+  version: '3.37',   // v3.37: 件名分け (ヴェリオス) の件名を 新規通関+ドレージ申請 / 新規通関依頼(通関のみ) に戻す
+  // v3.36: メニューアイコンの色を分ける (問屋 オレンジ / 通関 青 / ドレージ 緑)
   // v3.35: メニュー名 問屋連絡 / 通関連絡 / ドレージ連絡
   // v3.34: 購買契約パネルを左の余白の左右中央に
   // v3.33: 購買契約パネルを画面の高さの中央に (右のアイコンと同じ)
