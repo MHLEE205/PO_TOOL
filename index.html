@@ -47,6 +47,11 @@ body{font-family:'Segoe UI','Noto Sans JP',sans-serif;background:var(--bg);color
 .folder-banner{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:12px 16px;display:flex;align-items:center;gap:12px;}
 .folder-banner.ok{border-color:var(--ok);}
 .folder-banner.err{border-color:var(--danger);}
+/* v3.18: マスター状態 (BKG検索 の右上に小さく) */
+.master-mini{margin-left:auto;font-size:11px;font-weight:400;color:var(--text3);text-transform:none;letter-spacing:0;display:flex;align-items:center;gap:6px;}
+.master-mini.err{color:var(--danger);font-weight:600;}
+.master-mini button{border:1px solid var(--border);background:var(--surface2);color:var(--text2);border-radius:6px;padding:1px 7px;font-size:12px;cursor:pointer;line-height:1.4;}
+.master-mini button:hover{border-color:var(--accent);color:var(--accent);}
 .folder-path{font-size:12px;color:var(--text2);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .folder-path b{color:var(--text);}
 
@@ -261,27 +266,23 @@ body{font-family:'Segoe UI','Noto Sans JP',sans-serif;background:var(--bg);color
 
   <!-- COMPASSログイン -->
   <div class="card" id="dvLoginCard">
-    <div class="card-title"><span class="badge badge-ok">STEP 1</span> COMPASSログイン (Dataverse)</div>
+    <div class="card-title">COMPASSログイン (Dataverse)</div>
     <div style="display:flex;align-items:center;gap:12px;">
       <button class="btn btn-primary btn-lg" onclick="startLogin()">🔑 Outlookでログイン</button>
       <span style="font-size:12px;color:var(--text3);">leenearcorp.com アカウントでログインしてください</span>
     </div>
   </div>
 
-  <!-- マスター -->
-  <div class="card">
-    <div class="card-title"><span class="badge">STEP 2</span> マスター (⚙ マスター設定)</div>
-    <div id="folderBanner" class="folder-banner">
-      <span style="font-size:20px;">☁️</span>
-      <div class="folder-path">ログイン後に SharePoint マスターから自動読み込みします</div>
-      <button class="btn btn-primary" onclick="loadExcelFromSharePoint()">再読込</button>
-    </div>
+  <!-- マスター (v3.18: 普段は表示しない。読み込みに失敗したときだけ表示) -->
+  <div class="card hidden" id="masterErrCard">
+    <div id="folderBanner" class="folder-banner err"></div>
     <div id="statusLoad" class="status-bar hidden" style="margin-top:10px;"></div>
   </div>
 
   <!-- BKG 검색 -->
   <div class="card" id="bkgSearchCard">
-    <div class="card-title"><span class="badge">STEP 3</span> BKG検索</div>
+    <div class="card-title"><span class="badge">STEP 1</span> BKG検索
+      <span id="masterMini" class="master-mini"></span></div>
     <div class="search-row">
       <input class="search-input" id="searchInput" type="text"
         placeholder="BKG No または I/V No を入力 (例: TYOG57100500 / NCL2604-03)"
@@ -302,7 +303,7 @@ body{font-family:'Segoe UI','Noto Sans JP',sans-serif;background:var(--bg);color
 
     <!-- BKG 기본 정보 -->
     <div class="card">
-      <div class="card-title"><span class="badge badge-ok">STEP 4A</span> ブッキング情報</div>
+      <div class="card-title"><span class="badge badge-ok">STEP 2</span> ブッキング情報</div>
       <div class="info-grid" id="bkgInfoGrid"></div>
       <div id="domBoxA"></div>
       <div class="manual-row">
@@ -357,7 +358,7 @@ body{font-family:'Segoe UI','Noto Sans JP',sans-serif;background:var(--bg);color
 
   <div id="resultAreaB" class="hidden">
     <div class="card">
-      <div class="card-title" id="resultTitleB">📋 ブッキング情報 <span class="badge">STEP 3B — 内容確認</span></div>
+      <div class="card-title" id="resultTitleB">📋 ブッキング情報 <span class="badge">STEP 2 — 内容確認</span></div>
       <div class="result-card" id="resultCardB">
         <div>
           <div class="section-title">基本情報 &nbsp; <span id="formatTag"></span></div>
@@ -389,7 +390,7 @@ body{font-family:'Segoe UI','Noto Sans JP',sans-serif;background:var(--bg);color
     </div>
 
     <div class="card">
-      <div class="card-title">✉️ 通関依頼メール <span class="badge">STEP 5B — 送信</span></div>
+      <div class="card-title">✉️ 通関依頼メール <span class="badge">STEP 3 — 送信</span></div>
       <div class="mail-preview" id="mailPreviewB">
         <div class="mail-header-row"><span class="mail-label">TO</span><span class="mail-value" id="mailToB"></span></div>
         <div class="mail-header-row"><span class="mail-label">CC</span><span class="mail-value" id="mailCcB"></span></div>
@@ -639,9 +640,10 @@ async function loadExcelFromSharePoint() {
   var statusEl = document.getElementById('statusLoad');
   var banner   = document.getElementById('folderBanner');
 
-  banner.className = 'folder-banner';
-  banner.innerHTML = '<span class="spinner" style="font-size:20px;"></span><div class="folder-path">マスターを読み込み中...</div>';
-  if(statusEl){ statusEl.className='status-bar info'; statusEl.innerHTML='<span class="spinner"></span> マスターを読み込み中...'; statusEl.classList.remove('hidden'); }
+  // v3.18: 普段は BKG検索 の右上に小さく表示。失敗したときだけ masterErrCard を出す
+  var mini    = document.getElementById('masterMini');
+  var errCard = document.getElementById('masterErrCard');
+  if(mini){ mini.className='master-mini'; mini.innerHTML='<span class="spinner"></span> マスター読込中...'; }
 
   try {
     var results = await Promise.all([
@@ -753,18 +755,24 @@ async function loadExcelFromSharePoint() {
       }catch(e2){}
     }
 
-    banner.className = 'folder-banner ok';
-    banner.innerHTML = '<span style="font-size:20px;">✅</span>' +
-      '<div class="folder-path">マスター読込済み'+latestStr+'</div>' +
-      '<button class="btn btn-ghost btn-sm" onclick="loadExcelFromSharePoint()">更新</button>';
-    if(statusEl){ statusEl.className='status-bar ok'; statusEl.textContent='✅ 読み込み完了 — ドレー業者 '+drayCount+'件 / Packer 連絡先 '+pkCount+'件'; }
+    if(errCard) errCard.classList.add('hidden');
+    if(statusEl) statusEl.classList.add('hidden');
+    if(mini){
+      var dTxt = '';
+      if(latestAt){ try{ var d2 = new Date(latestAt); dTxt = ' '+(d2.getMonth()+1)+'/'+d2.getDate()+' '+escH(latestBy); }catch(e3){} }
+      mini.className = 'master-mini';
+      mini.title = 'マスター読込済み'+latestStr+'\nドレー業者 '+drayCount+'件 / Packer 連絡先 '+pkCount+'件';
+      mini.innerHTML = '✅ マスター'+dTxt+' <button type="button" onclick="loadExcelFromSharePoint()" title="マスターを再読込 (⚙ マスター設定で変更したとき)">⟳</button>';
+    }
 
   } catch(e) {
+    if(errCard) errCard.classList.remove('hidden');
+    if(mini){ mini.className='master-mini err'; mini.title=''; mini.innerHTML='⚠️ マスター未読込 <button type="button" onclick="loadExcelFromSharePoint()" title="マスターを再読込">⟳</button>'; }
     banner.className = 'folder-banner err';
     banner.innerHTML = '<span style="font-size:20px;">⚠️</span>' +
       '<div class="folder-path">マスターを読み込めません。⚙ マスター設定 を確認してください ('+e.message+')</div>' +
       '<button class="btn btn-primary btn-sm" onclick="loadExcelFromSharePoint()">再試行</button>';
-    if(statusEl){ statusEl.className='status-bar err'; statusEl.textContent='❌ 読み込み失敗 — '+e.message; }
+    if(statusEl){ statusEl.className='status-bar err'; statusEl.textContent='❌ 読み込み失敗 — '+e.message; statusEl.classList.remove('hidden'); }
   }
 }
 
@@ -3559,7 +3567,7 @@ async function startTool() {
 LEENAI.init({
   sys: 'B-03',
   name: 'P/O 発注ツール',
-  version: '3.17',   // v3.17: 通関依頼メール本文から I/V NO 行を削除 (I/V 番号は変わることが多いため)
+  version: '3.18',   // v3.18: STEP 2 (マスター) カードを廃止 — BKG検索 の右上に小さく表示・失敗時だけ警告カード。STEP 番号を 1 から   // v3.17: 通関依頼メール本文から I/V NO 行を削除 (I/V 番号は変わることが多いため)
   date: '2026-12-22',
   desc: 'P/O 発注・搬入票・通関依頼・スケジュール統合ツール',
   onReady: startTool,
