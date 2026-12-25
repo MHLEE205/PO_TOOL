@@ -1574,10 +1574,16 @@ async function autoPickupFromMail(bkgNo) {
     if (!tok || !(tokenHasScope(tok, 'Mail.Read') || tokenHasScope(tok, 'Mail.ReadWrite'))) {
       pkNote('メールを読む権限がないため 自動入力できません (PDF のドロップは使えます)'); return;
     }
-    const url = `https://graph.microsoft.com/v1.0/me/messages?$search=${encodeURIComponent('"' + bkgNo + '"')}&$top=25&$select=subject,from,receivedDateTime,body`;
-    const res = await fetch(url, { headers: { Authorization: 'Bearer ' + tok, Prefer: 'outlook.body-content-type="text"' } });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const list = ((await res.json()).value || [])
+    // v3.39: BKG だけで探すと 関連メールが多い BKG では 回答メールが上位に入らない → 「BKG + 空コンテナ / ピックアップ / 搬出」 で探して まとめる
+    const qs = [`"${bkgNo}" 空コンテナ`, `"${bkgNo}" ピックアップ`, `"${bkgNo}" 搬出`, `"${bkgNo}" PICK UP`];
+    const seen = {}, all = [];
+    for (const q of qs) {
+      const url = `https://graph.microsoft.com/v1.0/me/messages?$search=${encodeURIComponent(q)}&$top=50&$select=id,subject,from,receivedDateTime,body`;
+      const res = await fetch(url, { headers: { Authorization: 'Bearer ' + tok, Prefer: 'outlook.body-content-type="text"' } });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      ((await res.json()).value || []).forEach(m => { if (!seen[m.id]) { seen[m.id] = 1; all.push(m); } });
+    }
+    const list = all
       .filter(m => !/@leenearcorp\.com$/i.test(m.from?.emailAddress?.address || ''))
       .filter(m => PK_SUBJ_RE.test(m.subject || ''))
       .sort((a, b) => String(b.receivedDateTime).localeCompare(String(a.receivedDateTime)));
@@ -3700,7 +3706,8 @@ LEENAI.init({
   sys: 'B-03',
   // v3.19: 名称変更 — 旧) P/O 発注ツール → BKG案内用メール (画面には旧名を表示しない)
   name: 'BKG案内用メール',
-  version: '3.38',   // v3.38: 空コンテナ搬出場所・受付番号・搬出予定日 を 担当者のメール / ドロップした PDF から自動入力
+  version: '3.39',   // v3.39: 搬出回答メールの検索 — BKG + キーワードで探す (関連メールが多い BKG で見つからなかった)
+  // v3.38: 空コンテナ搬出場所・受付番号・搬出予定日 を 担当者のメール / ドロップした PDF から自動入力
   // v3.37: 件名分け (ヴェリオス) の件名を 新規通関+ドレージ申請 / 新規通関依頼(通関のみ) に戻す
   // v3.36: メニューアイコンの色を分ける (問屋 オレンジ / 通関 青 / ドレージ 緑)
   // v3.35: メニュー名 問屋連絡 / 通関連絡 / ドレージ連絡
