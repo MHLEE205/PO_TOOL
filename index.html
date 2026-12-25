@@ -44,6 +44,22 @@ body{font-family:'Segoe UI','Noto Sans JP',sans-serif;background:var(--bg);color
 .mode-head-sub{font-size:12px;color:var(--text2);}
 #app.landing .mode-head{display:none;}
 #app.landing #bkgSharedCard{display:none;}
+/* v3.31: 購買契約 (左の余白) */
+.pc-panel{position:fixed;left:10px;top:110px;width:calc((100vw - min(100vw, 1170px)) / 2 - 4px);max-width:230px;z-index:40;
+  background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:10px 12px;font-size:11px;color:var(--text2);box-shadow:0 1px 3px rgba(0,0,0,.05);max-height:calc(100vh - 140px);overflow:auto;}
+.pc-ttl{font-size:10px;font-weight:700;letter-spacing:1.5px;color:var(--accent);margin-bottom:6px;}
+.pc-sale{font-size:11px;margin-bottom:8px;color:var(--text3);} .pc-sale b{color:var(--text);font-weight:700;}
+.pc-row{border-top:1px solid var(--border);padding:6px 0;}
+.pc-row .pc-l1{display:flex;justify-content:space-between;gap:6px;font-weight:700;color:var(--text);}
+.pc-row .pc-l2{display:flex;justify-content:space-between;gap:6px;color:var(--text2);font-family:'Consolas','Courier New',monospace;font-size:10.5px;}
+.pc-hon{color:var(--accent);font-weight:800;white-space:nowrap;}
+.pc-note{margin-top:6px;font-size:10px;color:var(--text3);}
+.pc-inline{display:none;margin-top:12px;font-size:11px;color:var(--text2);}
+.pc-inline table{border-collapse:collapse;width:100%;}
+.pc-inline th{background:var(--surface3);color:var(--text2);font-weight:600;padding:4px 8px;text-align:left;font-size:10.5px;}
+.pc-inline td{padding:4px 8px;border-bottom:1px solid var(--border);}
+@media (max-width:1499px){ .pc-panel{display:none!important;} .pc-inline.has{display:block;} }
+#app.landing .pc-panel{display:none!important;}
 /* v3.29: 通関会社画面の STEP 1 は 表示/非表示 (既定は非表示) */
 .b1-toggle{margin-left:auto;border:1px solid var(--border);background:var(--surface2);color:var(--text2);border-radius:8px;padding:3px 12px;font-size:11px;font-weight:600;cursor:pointer;text-transform:none;letter-spacing:0;}
 .b1-toggle:hover{border-color:var(--accent);color:var(--accent);}
@@ -337,8 +353,8 @@ body{font-family:'Segoe UI','Noto Sans JP',sans-serif;background:var(--bg);color
     <div class="search-row">
       <input class="search-input" id="searchInput" type="text"
         placeholder="BKG No または Invoice No を入力  例：SNKO040260600193"
-        onkeydown="if(event.key==='Enter')doSearch()">
-      <button class="btn btn-primary" onclick="doSearch()" id="searchBtn">検索</button>
+        onkeydown="if(event.key==='Enter')doSearch(true)">
+      <button class="btn btn-primary" onclick="doSearch(true)" id="searchBtn">検索</button>
       <button class="btn btn-ghost search-clear" onclick="clearAll()" title="クリア">✕</button>
     </div>
     <div id="searchAlert" class="status-bar hidden" style="margin-top:10px;"></div>
@@ -347,7 +363,10 @@ body{font-family:'Segoe UI','Noto Sans JP',sans-serif;background:var(--bg);color
   <div class="card hidden" id="bkgSharedCard">
     <div class="card-title">ブッキング情報</div>
     <div class="info-grid" id="bkgSharedGrid"></div>
+    <div class="pc-inline" id="pcInline"></div>
   </div>
+  <!-- v3.31: このブッキングが つながっている 購買契約 (左の余白に小さく。狭い画面では ブッキング情報 の下) -->
+  <aside class="pc-panel hidden" id="pcPanel"></aside>
   <!-- v3.22: 今どのメニューか (3 つの画面で同じ見出し) -->
   <div class="mode-head" id="modeHead">
     <span class="mode-head-ico" id="modeHeadIco">📦</span>
@@ -658,11 +677,81 @@ function paintB1() {
   const warn = document.getElementById('b1Warn');
   if (warn) warn.classList.toggle('hidden', S.showB1 || !/⚠️|住所未登録|マスター入力必要/.test(body.textContent || ''));
 }
+// v3.31: このブッキングの 購買契約 (COMPASS の ブッキング詳細)。ID は出さない。読めなければ コンテナの購買契約 から数える
+S.pcCache = {};
+async function loadBkgContracts(bkgNo) {
+  const key = String(bkgNo || '').toUpperCase();
+  if (S.pcCache[key]) return S.pcCache[key];
+  const out = { saleNo: '', rows: [], source: '' };
+  S.pcCache[key] = out;
+  const one = async (path, f) => { try { const d = await dvGet(path); return f ? d[f] : d; } catch (e) { return null; } };
+  const bk = await dvGet(`cr49f_bookings?$filter=cr49f_booking_no eq '${key.replace(/'/g, "''")}'&$select=cr49f_bookingid,_cr49f_sale_contract_id_value&$top=1`);
+  const b = (bk.value || [])[0];
+  if (!b) return out;
+  if (b._cr49f_sale_contract_id_value) out.saleNo = await one(`cr49f_sale_contracts(${b._cr49f_sale_contract_id_value})?$select=cr49f_sale_contract_no`, 'cr49f_sale_contract_no') || '';
+  const pcInfo = {}, pkCode = {}, itemCode = {};
+  const pcOf = async id => { if (!id) return null; if (!(id in pcInfo)) pcInfo[id] = await one(`cr49f_purchase_contracts(${id})?$select=cr49f_purchase_contract_no,_cr49f_packer_id_value`); return pcInfo[id]; };
+  const pkOf = async id => { if (!id) return ''; if (!(id in pkCode)) pkCode[id] = await one(`cr49f_packers(${id})?$select=cr49f_packer`, 'cr49f_packer') || ''; return pkCode[id]; };
+  const itOf = async id => { if (!id) return ''; if (!(id in itemCode)) itemCode[id] = await one(`cr49f_items(${id})?$select=cr49f_item`, 'cr49f_item') || ''; return itemCode[id]; };
+  // ① ブッキング詳細 (COMPASS の画面と同じ)
+  let dts = null;
+  try { dts = (await dvGet(`cr49f_booking_details?$filter=_cr49f_booking_id_value eq ${b.cr49f_bookingid}`)).value || []; } catch (e) { console.warn('ブッキング詳細 取得失敗 (コンテナから数えます):', e.message); }
+  if (dts && dts.length) {
+    out.source = 'details';
+    for (const r of dts) {
+      const pdId = r._cr49f_purchase_contract_detail_id_value;
+      const pd = pdId ? await one(`cr49f_purchase_details(${pdId})?$select=_cr49f_purchase_contract_id_value,_cr49f_item_id_value`) : null;
+      const pc = await pcOf(pd && pd._cr49f_purchase_contract_id_value);
+      out.rows.push({
+        item: await itOf(r._cr49f_item_id_value || (pd && pd._cr49f_item_id_value)),
+        packer: await pkOf(pc && pc._cr49f_packer_id_value),
+        pcNo: (pc && pc.cr49f_purchase_contract_no) || '',
+        hon: +(r.cr49f_count ?? r.cr49f_quantity ?? 0) || 0,
+      });
+    }
+    return out;
+  }
+  // ② コンテナの 購買契約 から数える
+  const cts = await one(`crcf9_container_informations?$filter=_crcf9_booking_id_value eq ${b.cr49f_bookingid}&$select=_crcf9_purchase_contract_id_value,_crcf9_item_id_value`);
+  const grp = {};
+  ((cts && cts.value) || []).forEach(c => { const k = (c._crcf9_purchase_contract_id_value || '') + '|' + (c._crcf9_item_id_value || ''); (grp[k] = grp[k] || { pc: c._crcf9_purchase_contract_id_value, it: c._crcf9_item_id_value, n: 0 }).n++; });
+  out.source = 'containers';
+  for (const g of Object.values(grp)) {
+    const pc = await pcOf(g.pc);
+    out.rows.push({ item: await itOf(g.it), packer: await pkOf(pc && pc._cr49f_packer_id_value), pcNo: (pc && pc.cr49f_purchase_contract_no) || '(未連結)', hon: g.n });
+  }
+  return out;
+}
+function paintContracts(bkgNo) {
+  const panel = document.getElementById('pcPanel'), inl = document.getElementById('pcInline');
+  if (!panel || !inl) return;
+  if (!bkgNo) { panel.classList.add('hidden'); inl.classList.remove('has'); inl.innerHTML = ''; panel.dataset.bkg = ''; return; }
+  if (panel.dataset.bkg === bkgNo) return;   // 同じ BKG は描き直さない (動かない)
+  panel.dataset.bkg = bkgNo;
+  panel.innerHTML = '<div class="pc-ttl">購買契約</div><div class="pc-note"><span class="spinner"></span> 読み込み中...</div>';
+  panel.classList.remove('hidden');
+  loadBkgContracts(bkgNo).then(d => {
+    if (panel.dataset.bkg !== bkgNo) return;
+    const total = d.rows.reduce((a, r) => a + r.hon, 0);
+    const note = d.source === 'containers' ? '<div class="pc-note">※ ブッキング詳細が読めないため コンテナから数えています</div>' : '';
+    panel.innerHTML = `<div class="pc-ttl">購買契約 <span style="color:var(--text3);letter-spacing:0;">${d.rows.length}件・計 ${total}本</span></div>` +
+      (d.saleNo ? `<div class="pc-sale">販売CO <b>${escH(d.saleNo)}</b></div>` : '') +
+      d.rows.map(r => `<div class="pc-row"><div class="pc-l1"><span>${escH(r.packer || '—')}</span><span class="pc-hon">${r.hon}本</span></div>` +
+        `<div class="pc-l2"><span>${escH(r.pcNo || '—')}</span><span>${escH(r.item || '')}</span></div></div>`).join('') + note;
+    inl.innerHTML = `<table><thead><tr><th>品目</th><th>販売CO</th><th>購買元</th><th>購買CO</th><th style="text-align:right;">本数</th></tr></thead><tbody>` +
+      d.rows.map(r => `<tr><td>${escH(r.item)}</td><td>${escH(d.saleNo)}</td><td>${escH(r.packer)}</td><td>${escH(r.pcNo)}</td><td style="text-align:right;">${r.hon}</td></tr>`).join('') +
+      `</tbody></table>` + (d.source === 'containers' ? '<div class="pc-note">※ コンテナから数えています</div>' : '');
+    inl.classList.toggle('has', d.rows.length > 0);
+  }).catch(e => {
+    if (panel.dataset.bkg !== bkgNo) return;
+    panel.innerHTML = '<div class="pc-ttl">購買契約</div><div class="pc-note">⚠️ 取得できませんでした (' + escH(e.message) + ')</div>';
+  });
+}
 function paintSharedBkg() {
   const card = document.getElementById('bkgSharedCard');
   const d = sharedBkgData();
   if (d === 'KEEP') return;
-  if (!d) { card.classList.add('hidden'); card.dataset.bkg = ''; return; }
+  if (!d) { card.classList.add('hidden'); card.dataset.bkg = ''; paintContracts(''); return; }
   const html = [
     ['BKG No.', d.bkgNo, 'accent'], ['船社', d.carrier, ''], ['本船名', d.ship, ''], ['POL → POD', `${d.pol||''} → ${d.pod||''}`, ''],
     ['CY OPEN', d.open, ''], ['CY CUT', d.cut, 'warn'], ['ETD', d.etd, ''], ['CT 総本数', `${d.ct||0} 本`, 'ok'],
@@ -671,6 +760,7 @@ function paintSharedBkg() {
   if (grid.innerHTML !== html) grid.innerHTML = html;
   card.dataset.bkg = d.bkgNo || '';
   card.classList.remove('hidden');
+  paintContracts(String(d.bkgNo || '').toUpperCase());   // v3.31
 }
 // 問屋・ドレージ画面の STEP 1 (入力) カード: ドレージ = 空コンテナ搬出場所など、問屋 = 国内転売のときだけ
 function paintModeCardsA() {
@@ -864,7 +954,9 @@ async function loadExcelFromSharePoint() {
 // ══════════════════════════════════════════
 // BKG 검색 — 탭 분기
 // ══════════════════════════════════════════
-function doSearch() {
+function doSearch(byUser) {
+  // v3.31: 検索ボタン / Enter のときは 購買契約 も読み直す (メニュー切替の自動検索では読み直さない)
+  if (byUser) { S.pcCache = {}; const pp = document.getElementById('pcPanel'); if (pp) pp.dataset.bkg = ''; }
   // v3.24: どの画面 (A = 問屋・ドレージ / B = 通関会社) をどの番号で検索したか覚える → メニュー切替時に同じ BKG を自動で開く
   S.searchedKw = S.searchedKw || {};
   S.searchedKw[S.currentTab] = document.getElementById('searchInput').value.trim().toUpperCase();
@@ -1181,6 +1273,7 @@ function buildGroupsA() {
       };
     }
     S.packerGroups[packerKey].cts.push(ct);
+    if (ct._aliasFrom) S.packerGroups[packerKey].aliasFrom = ct._aliasFrom;   // v3.31: 「扱い」の元 (表示用)
     if (!S.packerGroups[packerKey].plants[plantName]) {
       S.packerGroups[packerKey].plants[plantName] = {plant, drays:{}, cts:[]};
     }
@@ -1315,7 +1408,7 @@ function makePackerCard(key, grp, idx) {
   div.className = 'group-card packer-card';
   div.innerHTML = `
     <div class="group-header" onclick="toggleGroup('${uid}')">
-      <div class="group-name">${escH(grp.packerFormal)}</div>
+      <div class="group-name">${escH(grp.packerFormal)}${grp.aliasFrom ? ` <span style="font-weight:600;color:var(--text2);">(${escH(grp.aliasFrom)}経由)</span>` : ''}</div>
       <span class="group-tag tag-packer">🏭 Packer</span>
       <span class="group-ct-count">${grp.cts.length} 本</span>
       <span class="group-chevron open" id="chev_${uid}">▶</span>
@@ -3444,7 +3537,8 @@ LEENAI.init({
   sys: 'B-03',
   // v3.19: 名称変更 — 旧) P/O 発注ツール → BKG案内用メール (画面には旧名を表示しない)
   name: 'BKG案内用メール',
-  version: '3.30',   // v3.30: NAHA/OKINAWA の ISHIZAKA (石坂) は KUNIYOSHI 扱い (問屋・通関会社)
+  version: '3.31',   // v3.31: このブッキングの 購買契約 を左の余白に小さく表示 (COMPASS のブッキング詳細、ID なし)
+  // v3.30: NAHA/OKINAWA の ISHIZAKA (石坂) は KUNIYOSHI 扱い (問屋・通関会社)
   // v3.29: 通関会社画面の STEP 1 を 表示/非表示 (既定は非表示)
   // v3.28: 通関会社画面の作業場所表 — 営業所が空の CT を業者ごとに分けて表示
   // v3.27: メニュー見出しに色の帯
