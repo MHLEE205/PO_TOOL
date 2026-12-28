@@ -1039,7 +1039,7 @@ async function searchBkgDV() {
     // 1. BKG
     const bkgData = await dvGet(
       `cr49f_bookings?$filter=cr49f_booking_no eq '${bkgNo}'` +
-      `&$select=cr49f_bookingid,cr49f_booking_no,cr49f_main_ship_name,` +
+      `&$select=cr49f_bookingid,cr49f_booking_no,cr49f_invoice_no,cr49f_main_ship_name,` +   // v3.43: I/V No. も読む (画面表示用)
       `cr49f_cy_open,cr49f_cy_cut,cr49f_etd,crcf9_delivery_location,` +
       `_cr49f_carrier_id_value,_cr49f_region_japan_id_value,_cr49f_region_id_value,_cr49f_sale_contract_id_value`
     );
