@@ -1556,7 +1556,8 @@ function pkFill(bkgNo, v, srcLabel) {
 function pkClearOldAuto(bkgNo) {
   ['pickupLocation', 'uketsuke', 'hanoShukutsuyobi'].forEach(id => {
     const el = document.getElementById(id);
-    if (el && el.classList.contains('auto') && el.dataset.autoBkg !== bkgNo) { el.value = ''; el.classList.remove('auto', 'filled'); delete el.dataset.autoBkg; el.title = ''; }
+    // v3.40: 自動入力の値は 検索のたびに読み直す (同じ BKG でも消してから入れ直す)。手で入れた値は残す
+    if (el && el.classList.contains('auto')) { el.value = ''; el.classList.remove('auto', 'filled'); delete el.dataset.autoBkg; el.title = ''; }
   });
 }
 function pkNote(html) { const n = document.getElementById('pkNote'); if (n) n.innerHTML = html; }
