@@ -1673,7 +1673,7 @@ async function autoPickupFromMail(bkgNo) {
         if (!ar.ok) continue;
         for (const a of ((await ar.json()).value || []).filter(a => pkIsPdfName(a.name) && (a.size || 0) < 3e6).slice(0, 2)) {
           const br = await fetch(`https://graph.microsoft.com/v1.0/me/messages/${m.id}/attachments/${a.id}/$value`, { headers: { Authorization: 'Bearer ' + tok } });
-          if (br.ok) m.body = { content: String(m.body?.content || '') + '\n' + await pkPdfText(await br.arrayBuffer()) };
+          if (br.ok) { const r4 = await pkPdfAnyText(await br.arrayBuffer(), msg => pkNote('<span class="spinner"></span> 添付 PDF ' + escH(a.name) + ': ' + escH(msg))); m.body = { content: String(m.body?.content || '') + '\n' + r4.text }; }
         }
       } catch (e) { console.warn('添付 PDF 読み取り失敗:', e.message); }
     }
@@ -1762,6 +1762,10 @@ async function loadTesseract() {
   return window.Tesseract;
 }
 async function pkOcrPdf(data, onStep) {
+  try { return await pkOcrPdfInner(data, onStep); }
+  catch (e) { console.error('文字認識エラー:', e); throw new Error('文字認識に失敗しました: ' + (e && e.message || e)); }
+}
+async function pkOcrPdfInner(data, onStep) {
   const lib = await loadPdfJs();
   const T = await loadTesseract();
   const pdf = await lib.getDocument({ data }).promise;
@@ -1784,11 +1788,19 @@ async function pkOcrPdf(data, onStep) {
   return text.replace(/(?<=[\u3040-\u30ff\u3400-\u9fff]) (?=[\u3040-\u30ff\u3400-\u9fff])/g, '');
 }
 const pkIsPdfName = n => /\.pdf$/i.test(String(n || ''));
+// v3.49: PDF の文字 — 文字が無ければ (画像の PDF) 文字認識。ドロップ・メールの添付 (ドロップ / 自動検索) のどれでも同じ
+async function pkPdfAnyText(data, onStep) {
+  const buf = data instanceof ArrayBuffer ? data : (data.buffer ? data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) : data);
+  let text = await pkPdfText(buf.slice(0));
+  if (text.replace(/\s/g, '').length >= 20) return { text, ocr: false };
+  text = await pkOcrPdf(buf.slice(0), onStep);
+  return { text, ocr: true };
+}
 function onPkDrop(ev) { ev.preventDefault(); document.getElementById('pkDrop').classList.remove('over'); const f = ev.dataTransfer?.files?.[0]; if (f) onPkFile(f); }
 // v3.46: メールファイル (.msg = Outlook からドラッグ / .eml) も読む。PDF は従来どおり
 async function loadMsgReader() {
   if (window.LeenaiMsg) return window.LeenaiMsg;
-  await new Promise((ok, ng) => { const sc = document.createElement('script'); sc.src = 'msgreader.min.js?v=3.48'; sc.onload = ok; sc.onerror = () => ng(new Error('メール読み取り部品を読み込めません')); document.head.appendChild(sc); });
+  await new Promise((ok, ng) => { const sc = document.createElement('script'); sc.src = 'msgreader.min.js?v=3.49'; sc.onload = ok; sc.onerror = () => ng(new Error('メール読み取り部品を読み込めません')); document.head.appendChild(sc); });
   return window.LeenaiMsg;
 }
 // .eml (MIME) の件名・本文を取り出す (text/plain 優先、無ければ text/html)
@@ -1831,19 +1843,15 @@ async function onPkFile(file) {
       text = r.body; subject = r.subject; from = r.from; date = r.date;
       // v3.47: 添付の PDF も読む (空バンPICK指示書 など)
       for (const a of (r.attachments || []).filter(a => pkIsPdfName(a.name)).slice(0, 3)) {
-        try { text += '\n' + await pkPdfText(a.data); } catch (e) { console.warn('添付 PDF 読み取り失敗:', a.name, e.message); }
+        try { const r2 = await pkPdfAnyText(a.data, msg => pkNote('<span class="spinner"></span> 添付 ' + escH(a.name) + ': ' + escH(msg))); text += '\n' + r2.text; if (r2.ocr) ocr = true; } catch (e) { console.warn('添付 PDF 読み取り失敗:', a.name, e.message); }
       }
     } else if (isEml) {
       const raw = new TextDecoder('latin1').decode(await file.arrayBuffer());
       const r = parseEml(raw); text = r.body; subject = r.subject; from = r.from; date = r.date;
     } else {
       fromPdf = true;
-      const buf = await file.arrayBuffer();
-      text = await pkPdfText(buf.slice(0));
-      if (text.replace(/\s/g, '').length < 20) {   // v3.48: 画像の PDF → 文字認識
-        text = await pkOcrPdf(buf.slice(0), msg => pkNote('<span class="spinner"></span> ' + escH(msg)));
-        ocr = true;
-      }
+      const r3 = await pkPdfAnyText(await file.arrayBuffer(), msg => pkNote('<span class="spinner"></span> ' + escH(msg)));
+      text = r3.text; ocr = r3.ocr;
       if (text.replace(/\s/g, '').length < 20) { pkNote('<span class="w">⚠️ この PDF は文字を読み取れませんでした — 手入力してください</span>'); return; }
     }
     const v = parsePickupText(text, subject, fromPdf);
@@ -3932,7 +3940,8 @@ LEENAI.init({
   sys: 'B-03',
   // v3.19: 名称変更 — 旧) P/O 発注ツール → BKG案内用メール (画面には旧名を表示しない)
   name: 'BKG案内用メール',
-  version: '3.48',   // v3.48: 画像の PDF を文字認識で読む (日本通運 返信票)・書類に無い欄は赤く「情報なし」
+  version: '3.49',   // v3.49: メールの添付 PDF (ドロップ・自動検索) も 画像なら文字認識
+  // v3.48: 画像の PDF を文字認識で読む (日本通運 返信票)・書類に無い欄は赤く「情報なし」
   // v3.47: 空バンPICK指示書 (東京国際埠頭) の表・メールの添付 PDF も読む
   // v3.46: Outlook のメール (.msg / .eml) をドロップして読む・OWPU は「確定」メールだけ使う
   // v3.45: 搬出回答メールの検索式を修正 (全体を "…" で囲む・件名検索を追加)
