@@ -1563,7 +1563,8 @@ function parsePickupText(text, subject, fromPdf) {
   if (!no) { const m = sj.match(/受付番号\s*:\s*([0-9A-Za-z\-]+)/); if (m) no = m[1]; }
   if (hikitori) no = no && no !== hikitori ? `受付 ${no} / 引取 ${hikitori}` : hikitori;   // 片方だけなら番号だけ
   let date = pkDate(one([/【搬出予定日】\s*:\s*([^\n【]+)/, /[＊*]?\s*搬出予定日\s*:\s*([^\n]+)/, /【搬出日】\s*:\s*([^\n【]+)/, /(?:ピック(?:アップ)?日|PICK\s*UP\s*DATE)\s*:\s*([^\n]+)/i]));
-  let loc = one([/【搬出場所】\s*:\s*(.+?)(?=\s*【|\s{2,}|\n|$)/, /[＊*]?\s*ピック(?:アップ)?場所\s*:\s*([^\n]+)/, /(?:空コンテナ)?搬出(?:場所|CY|先)\s*:\s*([^\n【]+)/]);
+  let loc = one([/【搬出場所】\s*:\s*(.+?)(?=\s*【|\s{2,}|\n|$)/, /[＊*]?\s*ピック(?:アップ)?場所\s*:\s*([^\n]+)/, /(?:空コンテナ)?搬出(?:場所|CY|先)\s*:\s*([^\n【]+)/,
+    /空(?:バン|コンテナ)?\s*PICK\s*(?:UP)?\s*場所\s*:\s*([^\n]+?)(?=\s{3,}|\n|$)/i]);   // v3.56: MAERSK 「空コンテナ PICK UP ORDER」の 備考「空バンPICK場所: 三菱大井VP」
   // v3.47: 表の形の書類 (東京国際埠頭 空バンPICK指示書 など) — 見出し行の下の行に値がある
   if (!no || !date) {
     const lines = t.split('\n');
@@ -1610,9 +1611,9 @@ function parsePickupText(text, subject, fromPdf) {
   // 種類: 件名があれば件名で、無ければ (PDF) 本文の決まり文句で判断 (本文の「確定メール（CONFIRMATION MAIL)」は確定ではない)
   const kindOf = x => /キャンセル/.test(x) ? 'cancel' : /確定|指示書|返信票/.test(x) ? 'confirm' : /完了|受付|申込/.test(x) ? 'accept' : '';
   const kind = sj.trim() ? kindOf(sj)
-    : (/キャンセル/.test(t.slice(0, 600)) ? 'cancel' : /搬出場所が確定|確定(?:致|いた)しました|手配が完了|返信票|指示書/.test(t) ? 'confirm' : /申込み?(?:完了|を受け付け)|受付(?:致|いた)しました/.test(t) ? 'accept' : '');
+    : (/キャンセル/.test(t.slice(0, 600)) ? 'cancel' : /搬出場所が確定|確定(?:致|いた)しました|手配が完了|返信票|指示書|空(?:バン|コンテナ)?\s*PICK\s*(?:UP)?\s*場所\s*:\s*\S/i.test(t) ? 'confirm' : /申込み?(?:完了|を受け付け)|受付(?:致|いた)しました/.test(t) ? 'accept' : '');
   // v3.41: 書類に書かれている BKG 番号 (二重チェック用)
-  const bkgIn = one([/【BKG#?】\s*:\s*([A-Z0-9][A-Z0-9\-]{5,})/i, /ブッキング番号\s*:?\s*([A-Z0-9][A-Z0-9\-]{5,})/, /ブッキング\s*#\s*:?\s*([A-Z0-9][A-Z0-9\-]{5,})/, /【Booking番号】\s*:\s*([A-Z0-9][A-Z0-9\-]{5,})/i, /[＊*]?\s*ブッキング番号\s*:\s*([A-Z0-9][A-Z0-9\-]{5,})/, /BOOKING\s*(?:番号|NO\.?)\s*:\s*([A-Z0-9][A-Z0-9\-]{5,})/i])
+  const bkgIn = one([/【BKG#?】\s*:\s*([A-Z0-9][A-Z0-9\-]{5,})/i, /ブッキング番号\s*:?\s*([A-Z0-9][A-Z0-9\-]{5,})/, /ブッキング\s*#\s*:?\s*([A-Z0-9][A-Z0-9\-]{5,})/, /【Booking番号】\s*:\s*([A-Z0-9][A-Z0-9\-]{5,})/i, /[＊*]?\s*ブッキング番号\s*:\s*([A-Z0-9][A-Z0-9\-]{5,})/, /BOOKING\s*(?:番号|NO\.?)\s*:\s*([A-Z0-9][A-Z0-9\-]{5,})/i, /BOOKING\s*NO\.?[\s_:]*([A-Z0-9][A-Z0-9\-]{5,})/i])
     || ((sj.match(/BOOKING番号\s*:\s*([A-Z0-9][A-Z0-9\-]{5,})/i) || [])[1] || '');
   return { no, date, loc, locWeak, kind, bkgIn: bkgIn.toUpperCase() };
 }
@@ -1804,13 +1805,34 @@ async function pkOcrPdfInner(data, onStep) {
       const page = await pdf.getPage(i);
       const vp = page.getViewport({ scale: 300 / 72 });   // 300dpi 相当 (試験で最も正確)
       const cv = document.createElement('canvas'); cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height);
-      await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+      const cx = cv.getContext('2d', { willReadFrequently: true });
+      cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
+      await page.render({ canvasContext: cx, viewport: vp }).promise;
+      const img = cx.getImageData(0, 0, cv.width, cv.height);
+      pkEraseLines(img.data, cv.width, cv.height); cx.putImageData(img, 0, 0);
       const r = await w.recognize(cv);
       text += r.data.text + '\n';
     }
   } finally { await w.terminate(); }
   // 文字認識は漢字・かなの間に空白を 1 つ入れることがあるので詰める (2 つ以上は 表の列の区切りなので残す)
   return text.replace(/(?<=[\u3040-\u30ff\u3400-\u9fff]) (?=[\u3040-\u30ff\u3400-\u9fff])/g, '');
+}
+// v3.56: 表の罫線を消す (罫線があると 文字認識が表の中を読めない — MAERSK PICK UP ORDER など)。文字の線より長い 縦横の黒い線だけを白にする
+function pkEraseLines(px, W, H) {
+  const L = Math.round(W / 25);   // 300dpi の A4 で 約 100px
+  const dark = new Uint8Array(W * H);
+  for (let i = 0, j = 0; i < dark.length; i++, j += 4) dark[i] = (px[j] * 0.299 + px[j + 1] * 0.587 + px[j + 2] * 0.114) < 160 ? 1 : 0;
+  const mk = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++) { let s = -1; for (let x = 0; x <= W; x++) { const d = x < W && dark[y * W + x]; if (d && s < 0) s = x; else if (!d && s >= 0) { if (x - s >= L) for (let k = s; k < x; k++) mk[y * W + k] = 1; s = -1; } } }
+  for (let x = 0; x < W; x++) { let s = -1; for (let y = 0; y <= H; y++) { const d = y < H && dark[y * W + x]; if (d && s < 0) s = y; else if (!d && s >= 0) { if (y - s >= L) for (let k = s; k < y; k++) mk[k * W + x] = 1; s = -1; } } }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (!mk[y * W + x]) continue;
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+      const yy = y + dy, xx = x + dx;
+      if (yy < 0 || yy >= H || xx < 0 || xx >= W) continue;
+      const j = (yy * W + xx) * 4; px[j] = px[j + 1] = px[j + 2] = 255;
+    }
+  }
 }
 const pkIsPdfName = n => /\.pdf$/i.test(String(n || ''));
 // v3.49: PDF の文字 — 文字が無ければ (画像の PDF) 文字認識。ドロップ・メールの添付 (ドロップ / 自動検索) のどれでも同じ
@@ -1825,7 +1847,7 @@ function onPkDrop(ev) { ev.preventDefault(); document.getElementById('pkDrop').c
 // v3.46: メールファイル (.msg = Outlook からドラッグ / .eml) も読む。PDF は従来どおり
 async function loadMsgReader() {
   if (window.LeenaiMsg) return window.LeenaiMsg;
-  await new Promise((ok, ng) => { const sc = document.createElement('script'); sc.src = 'msgreader.min.js?v=3.55'; sc.onload = ok; sc.onerror = () => ng(new Error('メール読み取り部品を読み込めません')); document.head.appendChild(sc); });
+  await new Promise((ok, ng) => { const sc = document.createElement('script'); sc.src = 'msgreader.min.js?v=3.56'; sc.onload = ok; sc.onerror = () => ng(new Error('メール読み取り部品を読み込めません')); document.head.appendChild(sc); });
   return window.LeenaiMsg;
 }
 // .eml (MIME) の件名・本文を取り出す (text/plain 優先、無ければ text/html)
@@ -3970,7 +3992,8 @@ LEENAI.init({
   sys: 'B-03',
   // v3.19: 名称変更 — 旧) P/O 発注ツール → BKG案内用メール (画面には旧名を表示しない)
   name: 'BKG案内用メール',
-  version: '3.55',   // v3.55: ブッキング情報の POL と POD を別の欄に
+  version: '3.56',   // v3.56: 画像 PDF の文字認識の前に 表の罫線を消す (MAERSK 空コンテナ PICK UP ORDER が読めなかった)・「空バンPICK場所:」を搬出場所として読む
+  // v3.55: ブッキング情報の POL と POD を別の欄に
   // v3.54: 受付番号と引取番号を両方読む (両方あれば「受付 X / 引取 Y」)・欄の名前を 受付番号・引取番号 に
   // v3.53: 「引取番号」(第一港運 など) を受付番号として読む
   // v3.52: 検索とブッキング情報を上に固定・ブッキング情報を 1 行に
