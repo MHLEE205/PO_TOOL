@@ -68,6 +68,8 @@ body{font-family:'Segoe UI','Noto Sans JP',sans-serif;background:var(--bg);color
 @media (max-width:1499px){ .pc-panel{display:none!important;} .pc-inline.has{display:block;} }
 #app.landing .pc-panel{display:none!important;}
 /* v3.38: 空コンテナ搬出 — メール / PDF から自動入力 */
+.manual-input.noinfo{border-color:var(--danger,#dc2626)!important;background:rgba(220,38,38,.05);}
+.manual-input.noinfo::placeholder{color:var(--danger,#dc2626);font-weight:700;opacity:1;}
 .manual-input.auto{border-color:var(--accent)!important;background:rgba(15,108,189,.06);}
 .pk-drop{align-self:flex-end;border:1.5px dashed var(--border);border-radius:10px;padding:6px 12px;font-size:11px;font-weight:600;color:var(--text2);text-align:center;cursor:pointer;line-height:1.3;}
 .pk-drop small{font-weight:400;color:var(--text3);}
@@ -1517,7 +1519,7 @@ function toggleGroup(uid) {
   const open = body.classList.toggle('open');
   if (chev) chev.classList.toggle('open', open);
 }
-function onManualInput(el) { el.classList.toggle('filled', !!el.value.trim()); el.classList.remove('auto'); delete el.dataset.autoBkg; }
+function onManualInput(el) { el.classList.toggle('filled', !!el.value.trim()); el.classList.remove('auto'); delete el.dataset.autoBkg; if (el.value.trim()) pkMarkNoInfo(el, false); }
 
 // ── v3.38: 空コンテナ搬出場所・受付番号・搬出予定日 を メール / PDF から自動入力 ──
 // メール: BKG を検索したとき、その担当者 本人の メールボックス (全フォルダ) から 同じ BKG の 搬出申込 回答メールを探して読む
@@ -1554,17 +1556,39 @@ function parsePickupText(text, subject, fromPdf) {
       }
     }
   }
+  // v3.48: 日本通運 「空バン ピックアップ オーダー 返信票」 — 見出し行 (搬出予定日 … 搬出場所 … 搬入先) の下の行に値
+  if (!date || !loc) {
+    const lines = t.split('\n');
+    const hi = lines.findIndex(l => /搬出予定日/.test(l) && /(場所|搬入先)/.test(l) && !/搬出番号/.test(l));
+    if (hi >= 0) {
+      const vl = lines.slice(hi + 1, hi + 4).find(l => /\d{1,2}\s*月\s*\d{1,2}\s*日|\d{4}[\/.]\d{1,2}[\/.]\d{1,2}/.test(l));
+      if (vl) {
+        if (!date) {
+          const md = vl.match(/(\d{1,2})\s*月\s*(\d{1,2})\s*日/);
+          if (md) {   // 年が無いので 書類の日付 (2026.10.26 など) から決める
+            const dd = t.match(/(20\d{2})\s*[.\/年-]\s*(\d{1,2})\s*[.\/月-]\s*(\d{1,2})/);
+            const now = new Date();
+            let y = dd ? +dd[1] : now.getFullYear();
+            const baseM = dd ? +dd[2] : now.getMonth() + 1;
+            if (+md[1] < baseM - 6) y++; else if (+md[1] > baseM + 6) y--;
+            date = `${y}/${String(md[1]).padStart(2, '0')}/${String(md[2]).padStart(2, '0')}`;
+          } else date = pkDate(vl);
+        }
+        if (!loc) { const lm = vl.match(/(?:DRY|REEF|RF|HC|HQ|GP|OT|FR|TK)\b[^\n]*?\s(\d{1,3})\s+([^\d\s][^\n]*?)(?=\s{3,}|$)/i); if (lm) loc = lm[2]; }
+      }
+    }
+  }
   if (!loc) loc = one([/ピックアップ場所\s*:?\s*(.+?)(?=\s{3,}|\s*REF\b|\n|$)/]);
   let locWeak = false;
   if (!loc) { loc = one([/【ターミナル】\s*:\s*([^\n【]+)/]); locWeak = !!loc; }   // Power-T の申込完了 (確定前)
   loc = loc.replace(/\s+/g, ' ').replace(/\(\s+/g, '(').replace(/\s+\)/g, ')').trim();
   if (fromPdf) loc = loc.replace(/\s+(?=[\u3000-\u9fff])|(?<=[\u3000-\u9fff])\s+/g, '');   // PDF の文字間の余分な空白 (NYK 大井 VP → NYK大井VP)
   // 種類: 件名があれば件名で、無ければ (PDF) 本文の決まり文句で判断 (本文の「確定メール（CONFIRMATION MAIL)」は確定ではない)
-  const kindOf = x => /キャンセル/.test(x) ? 'cancel' : /確定|指示書/.test(x) ? 'confirm' : /完了|受付|申込/.test(x) ? 'accept' : '';
+  const kindOf = x => /キャンセル/.test(x) ? 'cancel' : /確定|指示書|返信票/.test(x) ? 'confirm' : /完了|受付|申込/.test(x) ? 'accept' : '';
   const kind = sj.trim() ? kindOf(sj)
-    : (/キャンセル/.test(t.slice(0, 600)) ? 'cancel' : /搬出場所が確定|確定(?:致|いた)しました/.test(t) ? 'confirm' : /申込み?(?:完了|を受け付け)|受付(?:致|いた)しました/.test(t) ? 'accept' : '');
+    : (/キャンセル/.test(t.slice(0, 600)) ? 'cancel' : /搬出場所が確定|確定(?:致|いた)しました|手配が完了|返信票|指示書/.test(t) ? 'confirm' : /申込み?(?:完了|を受け付け)|受付(?:致|いた)しました/.test(t) ? 'accept' : '');
   // v3.41: 書類に書かれている BKG 番号 (二重チェック用)
-  const bkgIn = one([/【BKG#?】\s*:\s*([A-Z0-9][A-Z0-9\-]{5,})/i, /ブッキング番号\s*:?\s*([A-Z0-9][A-Z0-9\-]{5,})/, /【Booking番号】\s*:\s*([A-Z0-9][A-Z0-9\-]{5,})/i, /[＊*]?\s*ブッキング番号\s*:\s*([A-Z0-9][A-Z0-9\-]{5,})/, /BOOKING\s*(?:番号|NO\.?)\s*:\s*([A-Z0-9][A-Z0-9\-]{5,})/i])
+  const bkgIn = one([/【BKG#?】\s*:\s*([A-Z0-9][A-Z0-9\-]{5,})/i, /ブッキング番号\s*:?\s*([A-Z0-9][A-Z0-9\-]{5,})/, /ブッキング\s*#\s*:?\s*([A-Z0-9][A-Z0-9\-]{5,})/, /【Booking番号】\s*:\s*([A-Z0-9][A-Z0-9\-]{5,})/i, /[＊*]?\s*ブッキング番号\s*:\s*([A-Z0-9][A-Z0-9\-]{5,})/, /BOOKING\s*(?:番号|NO\.?)\s*:\s*([A-Z0-9][A-Z0-9\-]{5,})/i])
     || ((sj.match(/BOOKING番号\s*:\s*([A-Z0-9][A-Z0-9\-]{5,})/i) || [])[1] || '');
   return { no, date, loc, locWeak, kind, bkgIn: bkgIn.toUpperCase() };
 }
@@ -1587,9 +1611,20 @@ function pkFill(bkgNo, v, srcLabel) {
     return true;
   };
   const r = [set('pickupLocation', v.loc), set('uketsuke', v.no), set('hanoShukutsuyobi', v.date)];
+  // v3.48: 読んだ書類に無かった欄は 赤く「情報なし」(欄の中の薄い文字。書類には何も入らない)
+  [['pickupLocation', v.loc], ['uketsuke', v.no], ['hanoShukutsuyobi', v.date]].forEach(([id, val]) => {
+    const el = document.getElementById(id);
+    if (el && !val && !el.value.trim()) pkMarkNoInfo(el, true);
+  });
   return r.some(Boolean);
 }
+function pkMarkNoInfo(el, on) {
+  if (!el) return;
+  if (on) { if (!el.dataset.ph) el.dataset.ph = el.placeholder; el.placeholder = '情報なし'; el.classList.add('noinfo'); }
+  else if (el.classList.contains('noinfo')) { el.placeholder = el.dataset.ph || ''; el.classList.remove('noinfo'); }
+}
 function pkClearOldAuto(bkgNo) {
+  ['pickupLocation', 'uketsuke', 'hanoShukutsuyobi'].forEach(id => pkMarkNoInfo(document.getElementById(id), false));
   ['pickupLocation', 'uketsuke', 'hanoShukutsuyobi'].forEach(id => {
     const el = document.getElementById(id);
     // v3.40: 自動入力の値は 検索のたびに読み直す (同じ BKG でも消してから入れ直す)。手で入れた値は残す
@@ -1671,7 +1706,9 @@ async function autoPickupFromMail(bkgNo) {
         `メール内の BKG: <b>${escH(b)}</b> ${ok ? '✅ 一致' : '<span class="w">⚠️ 不一致</span>'}</div>`;
     };
     // v3.42: 普段は 1 行だけ。読んだメールの詳細は「詳細」を押したときだけ表示
-    pkNote(`<details class="pk-det"><summary>📧 メールから自動入力 (検索した BKG: <b>${escH(bkgNo)}</b>)` +
+    // v3.48: 1 行目に 件名 (短く) と 受信日時 も出す — 一目で分かるように
+    const short = t => { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length > 48 ? t.slice(0, 48) + '…' : t; };
+    pkNote(`<details class="pk-det"><summary>📧 メールから自動入力 (検索した BKG: <b>${escH(bkgNo)}</b>) — 「${escH(short(src.subject))}」 ${escH(pkFmtDt(src.receivedDateTime))} 受信` +
       (warns.length ? ` <span class="w">⚠️ ${escH(warns.join(' / '))}</span>` : '') + ` <span class="pk-more">詳細</span></summary>` +
       srcLine('搬出場所', loc) + srcLine('受付番号', no) + srcLine('搬出予定日', dt) +
       `<div style="margin-top:2px;">※ 違う場合は 書き直してください (手で入れた値は 上書きしません)</div></details>`);
@@ -1718,12 +1755,40 @@ async function pkPdfText(data) {
   }
   return text;
 }
+// v3.48: 文字の入っていない PDF (画像) は ブラウザ内の文字認識 (Tesseract.js・日本語) で読む
+async function loadTesseract() {
+  if (window.Tesseract) return window.Tesseract;
+  await new Promise((ok, ng) => { const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js'; sc.onload = ok; sc.onerror = () => ng(new Error('文字認識の部品を読み込めません')); document.head.appendChild(sc); });
+  return window.Tesseract;
+}
+async function pkOcrPdf(data, onStep) {
+  const lib = await loadPdfJs();
+  const T = await loadTesseract();
+  const pdf = await lib.getDocument({ data }).promise;
+  if (onStep) onStep('文字認識の準備中 (初回は 1 分ほどかかります)...');
+  const w = await T.createWorker(['jpn', 'eng'], 1);
+  await w.setParameters({ tessedit_pageseg_mode: '6', preserve_interword_spaces: '1' });
+  let text = '';
+  try {
+    for (let i = 1; i <= Math.min(pdf.numPages, 2); i++) {
+      if (onStep) onStep(`文字認識中 (${i}/${Math.min(pdf.numPages, 2)} ページ)...`);
+      const page = await pdf.getPage(i);
+      const vp = page.getViewport({ scale: 300 / 72 });   // 300dpi 相当 (試験で最も正確)
+      const cv = document.createElement('canvas'); cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height);
+      await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+      const r = await w.recognize(cv);
+      text += r.data.text + '\n';
+    }
+  } finally { await w.terminate(); }
+  // 文字認識は漢字・かなの間に空白を 1 つ入れることがあるので詰める (2 つ以上は 表の列の区切りなので残す)
+  return text.replace(/(?<=[\u3040-\u30ff\u3400-\u9fff]) (?=[\u3040-\u30ff\u3400-\u9fff])/g, '');
+}
 const pkIsPdfName = n => /\.pdf$/i.test(String(n || ''));
 function onPkDrop(ev) { ev.preventDefault(); document.getElementById('pkDrop').classList.remove('over'); const f = ev.dataTransfer?.files?.[0]; if (f) onPkFile(f); }
 // v3.46: メールファイル (.msg = Outlook からドラッグ / .eml) も読む。PDF は従来どおり
 async function loadMsgReader() {
   if (window.LeenaiMsg) return window.LeenaiMsg;
-  await new Promise((ok, ng) => { const sc = document.createElement('script'); sc.src = 'msgreader.min.js?v=3.47'; sc.onload = ok; sc.onerror = () => ng(new Error('メール読み取り部品を読み込めません')); document.head.appendChild(sc); });
+  await new Promise((ok, ng) => { const sc = document.createElement('script'); sc.src = 'msgreader.min.js?v=3.48'; sc.onload = ok; sc.onerror = () => ng(new Error('メール読み取り部品を読み込めません')); document.head.appendChild(sc); });
   return window.LeenaiMsg;
 }
 // .eml (MIME) の件名・本文を取り出す (text/plain 優先、無ければ text/html)
@@ -1760,7 +1825,7 @@ async function onPkFile(file) {
   if (!isMsg && !isEml && !isPdf) { pkNote('<span class="w">⚠️ 読めないファイルです (' + escH(name) + ') — メール (.msg / .eml) か PDF をドロップしてください</span>'); return; }
   pkNote('<span class="spinner"></span> ' + (isPdf ? 'PDF' : 'メール') + ' を読み込み中...');
   try {
-    let text = '', subject = '', from = '', date = '', fromPdf = false;
+    let text = '', subject = '', from = '', date = '', fromPdf = false, ocr = false;
     if (isMsg) {
       const r = (await loadMsgReader()).read(await file.arrayBuffer());
       text = r.body; subject = r.subject; from = r.from; date = r.date;
@@ -1773,8 +1838,13 @@ async function onPkFile(file) {
       const r = parseEml(raw); text = r.body; subject = r.subject; from = r.from; date = r.date;
     } else {
       fromPdf = true;
-      text = await pkPdfText(await file.arrayBuffer());
-      if (text.replace(/\s/g, '').length < 20) { pkNote('<span class="w">⚠️ この PDF は文字が入っていない (スキャン画像) ため読めません — 手入力してください</span>'); return; }
+      const buf = await file.arrayBuffer();
+      text = await pkPdfText(buf.slice(0));
+      if (text.replace(/\s/g, '').length < 20) {   // v3.48: 画像の PDF → 文字認識
+        text = await pkOcrPdf(buf.slice(0), msg => pkNote('<span class="spinner"></span> ' + escH(msg)));
+        ocr = true;
+      }
+      if (text.replace(/\s/g, '').length < 20) { pkNote('<span class="w">⚠️ この PDF は文字を読み取れませんでした — 手入力してください</span>'); return; }
     }
     const v = parsePickupText(text, subject, fromPdf);
     if (pkIsOwpu(subject || text.slice(0, 400), from) && v.kind === 'accept') {
@@ -1789,8 +1859,9 @@ async function onPkFile(file) {
     // ドロップしたものは担当者が選んだものなので、自動入力の欄は入れ替える (手で入れた欄は残す)
     pkClearOldAuto(bkgNo);
     pkFill(bkgNo, v, (isPdf ? 'PDF: ' : 'メール: ') + (subject || name));
-    const kindTxt = isPdf ? '📄 PDF' : '📧 メールファイル';
-    pkNote(`<details class="pk-det"><summary>${kindTxt} から自動入力 (検索した BKG: <b>${escH(bkgNo)}</b> / 書類の BKG: <b>${escH(docB || '—')}</b> ${docB ? '✅ 一致' : '<span class="w">⚠️ BKG が見つかりません — 内容を確認してください</span>'})` +
+    const kindTxt = isPdf ? (ocr ? '📄 PDF (画像を文字認識)' : '📄 PDF') : '📧 メールファイル';
+    const shortN = t => { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length > 48 ? t.slice(0, 48) + '…' : t; };
+    pkNote(`<details class="pk-det"><summary>${kindTxt} から自動入力 (検索した BKG: <b>${escH(bkgNo)}</b> / 書類の BKG: <b>${escH(docB || '—')}</b> ${docB ? '✅ 一致' : '<span class="w">⚠️ BKG が見つかりません — 内容を確認してください</span>'}) — 「${escH(shortN(subject || name))}」` +
       (v.kind === 'cancel' ? ' <span class="w">⚠️ キャンセルの書類です</span>' : '') + ` <span class="pk-more">詳細</span></summary>` +
       `<div class="pk-src">${escH(subject || name)}${date ? ' / ' + escH(String(date)) : ''}${from ? ' / ' + escH(from) : ''}</div>` +
       `<div class="pk-src">搬出場所: <b>${escH(v.loc || '—')}</b> / 受付番号: <b>${escH(v.no || '—')}</b> / 搬出予定日: <b>${escH(v.date || '—')}</b></div></details>`);
@@ -3861,7 +3932,8 @@ LEENAI.init({
   sys: 'B-03',
   // v3.19: 名称変更 — 旧) P/O 発注ツール → BKG案内用メール (画面には旧名を表示しない)
   name: 'BKG案内用メール',
-  version: '3.47',   // v3.47: 空バンPICK指示書 (東京国際埠頭) の表・メールの添付 PDF も読む
+  version: '3.48',   // v3.48: 画像の PDF を文字認識で読む (日本通運 返信票)・書類に無い欄は赤く「情報なし」
+  // v3.47: 空バンPICK指示書 (東京国際埠頭) の表・メールの添付 PDF も読む
   // v3.46: Outlook のメール (.msg / .eml) をドロップして読む・OWPU は「確定」メールだけ使う
   // v3.45: 搬出回答メールの検索式を修正 (全体を "…" で囲む・件名検索を追加)
   // v3.44: 最初の画面のアイコンを検索カードの下に並べる (エラー表示で重ならない)
