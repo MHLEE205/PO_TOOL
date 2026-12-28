@@ -786,8 +786,9 @@ function paintSharedBkg() {
   const d = sharedBkgData();
   if (d === 'KEEP') return;
   if (!d) { card.classList.add('hidden'); card.dataset.bkg = ''; paintContracts(''); return; }
+  // v3.43: ブッキング情報に I/V No. を追加
   const html = [
-    ['BKG No.', d.bkgNo, 'accent'], ['I/V No.', d.ivNo, ''], ['船社', d.carrier, ''],   // v3.43: I/V No. ['本船名', d.ship, ''], ['POL → POD', `${d.pol||''} → ${d.pod||''}`, ''],
+    ['BKG No.', d.bkgNo, 'accent'], ['I/V No.', d.ivNo, ''], ['船社', d.carrier, ''], ['本船名', d.ship, ''], ['POL → POD', `${d.pol||''} → ${d.pod||''}`, ''],
     ['CY OPEN', d.open, ''], ['CY CUT', d.cut, 'warn'], ['ETD', d.etd, ''], ['CT 総本数', `${d.ct||0} 本`, 'ok'],
   ].map(([l,v,c]) => `<div class="info-item"><div class="info-label">${l}</div><div class="info-value ${c}">${escH(v)||'—'}</div></div>`).join('');
   const grid = document.getElementById('bkgSharedGrid');
