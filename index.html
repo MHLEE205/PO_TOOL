@@ -1594,10 +1594,11 @@ async function autoPickupFromMail(bkgNo) {
       pkNote('メールを読む権限がないため 自動入力できません (PDF のドロップは使えます)'); return;
     }
     // v3.39: BKG だけで探すと 関連メールが多い BKG では 回答メールが上位に入らない → 「BKG + 空コンテナ / ピックアップ / 搬出」 で探して まとめる
-    const qs = [`"${bkgNo}" 空コンテナ`, `"${bkgNo}" ピックアップ`, `"${bkgNo}" 搬出`, `"${bkgNo}" PICK UP`];
+    // v3.45: $search の値は全体を "…" で囲む (前は BKG だけ囲んでいたため 正しく検索できない BKG があった)。件名指定の検索も加える
+    const qs = [`"subject:${bkgNo}"`, `"${bkgNo} 空コンテナ"`, `"${bkgNo} ピックアップ"`, `"${bkgNo} 搬出"`, `"${bkgNo}"`];
     const seen = {}, all = [];
     for (const q of qs) {
-      const url = `https://graph.microsoft.com/v1.0/me/messages?$search=${encodeURIComponent(q)}&$top=50&$select=id,subject,from,receivedDateTime,body`;
+      const url = `https://graph.microsoft.com/v1.0/me/messages?$search=${encodeURIComponent(q)}&$top=100&$select=id,subject,from,receivedDateTime,body`;
       const res = await fetch(url, { headers: { Authorization: 'Bearer ' + tok, Prefer: 'outlook.body-content-type="text"' } });
       if (!res.ok) throw new Error('HTTP ' + res.status);
       ((await res.json()).value || []).forEach(m => { if (!seen[m.id]) { seen[m.id] = 1; all.push(m); } });
@@ -3749,7 +3750,8 @@ LEENAI.init({
   sys: 'B-03',
   // v3.19: 名称変更 — 旧) P/O 発注ツール → BKG案内用メール (画面には旧名を表示しない)
   name: 'BKG案内用メール',
-  version: '3.44',   // v3.44: 最初の画面のアイコンを検索カードの下に並べる (エラー表示で重ならない)
+  version: '3.45',   // v3.45: 搬出回答メールの検索式を修正 (全体を "…" で囲む・件名検索を追加)
+  // v3.44: 最初の画面のアイコンを検索カードの下に並べる (エラー表示で重ならない)
   // v3.43: ブッキング情報に I/V No. を表示
   // v3.42: 自動入力の詳細 (読んだメール) は普段は隠す (「詳細」で表示)
   // v3.41: 搬出回答 — BKG 完全一致 (書類の BKG 欄も照合)・欄ごとに読んだメールと BKG を表示
