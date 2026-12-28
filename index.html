@@ -51,6 +51,21 @@ body{font-family:'Segoe UI','Noto Sans JP',sans-serif;background:var(--bg);color
 .mode-head-sub{font-size:12px;color:var(--text2);}
 #app.landing .mode-head{display:none;}
 #app.landing #bkgSharedCard{display:none;}
+/* v3.52: 検索とブッキング情報は 画面の上に固定 (スクロールしても見える)・ブッキング情報は 1 行 */
+#app:not(.landing) > #sharedArea{position:sticky;top:var(--hdr-h,49px);z-index:45;background:var(--frame,var(--bg));padding-top:10px;padding-bottom:8px;gap:8px;box-shadow:0 6px 10px -10px rgba(0,0,0,.25);}
+#app:not(.landing) #bkgSearchCard{padding:10px 16px;}
+#app:not(.landing) #bkgSearchCard .panel-label{margin-bottom:6px;}
+#app:not(.landing) #bkgSearchCard .search-input{padding:7px 14px;}
+#app:not(.landing) #bkgSearchCard #searchBtn{padding:7px 20px;}
+#bkgSharedCard{padding:10px 14px;}
+#bkgSharedCard .card-title{margin-bottom:6px;}
+#bkgSharedGrid{grid-template-columns:repeat(9,minmax(0,1fr));gap:6px;}
+#bkgSharedGrid .info-item{padding:6px 8px;min-width:0;}
+#bkgSharedGrid .info-label{font-size:9.5px;letter-spacing:.3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+#bkgSharedGrid .info-value{font-size:12px;line-height:1.35;overflow-wrap:anywhere;}
+@media (max-width:900px){ #bkgSharedGrid{grid-template-columns:repeat(5,minmax(0,1fr));} }
+#modeHeadWrap{padding-top:4px;padding-bottom:0;}
+#app.landing #modeHeadWrap{display:none;}
 /* v3.31: 購買契約 (左の余白) — v3.34: 余白の左右中央・画面の高さの中央 */
 .pc-panel{position:fixed;left:calc(((100vw - min(100vw, 1170px)) / 2 + 16px - 210px) / 2 - 4px);top:50%;transform:translateY(-50%);width:210px;z-index:40;
   background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:10px 12px;font-size:11px;color:var(--text2);box-shadow:0 1px 3px rgba(0,0,0,.05);max-height:calc(100vh - 140px);overflow:auto;}
@@ -391,14 +406,16 @@ body{font-family:'Segoe UI','Noto Sans JP',sans-serif;background:var(--bg);color
   </div>
   <!-- v3.31: このブッキングが つながっている 購買契約 (左の余白に小さく。狭い画面では ブッキング情報 の下) -->
   <aside class="pc-panel hidden" id="pcPanel"></aside>
+</div><!-- /sharedArea -->
+<!-- v3.52: メニュー見出しは 固定部分 (検索・ブッキング情報) の外に出す -->
+<div class="main" id="modeHeadWrap">
   <!-- v3.22: 今どのメニューか (3 つの画面で同じ見出し) -->
   <div class="mode-head" id="modeHead">
     <span class="mode-head-ico" id="modeHeadIco">📦</span>
     <span class="mode-head-ttl" id="modeHeadTtl">問屋連絡</span>
     <span class="mode-head-sub" id="modeHeadSub">ブッキング通知+搬入票・送り状</span>
   </div>
-
-</div><!-- /sharedArea -->
+</div>
 
 <!-- ═══════════════ TAB A: P/O・搬入票 ═══════════════ -->
 <div class="main" id="tabA">
@@ -821,6 +838,8 @@ function paintModeCardsA() {
 function updateLanding() {
   const app = document.getElementById('app');
   if (!app) return;
+  const hdr = document.querySelector('.ln-header');   // v3.52: 固定部分をヘッダーの下に
+  if (hdr) document.documentElement.style.setProperty('--hdr-h', hdr.offsetHeight + 'px');
   paintSharedBkg();
   paintModeCardsA();
   paintB1();   // v3.29
@@ -1803,7 +1822,7 @@ function onPkDrop(ev) { ev.preventDefault(); document.getElementById('pkDrop').c
 // v3.46: メールファイル (.msg = Outlook からドラッグ / .eml) も読む。PDF は従来どおり
 async function loadMsgReader() {
   if (window.LeenaiMsg) return window.LeenaiMsg;
-  await new Promise((ok, ng) => { const sc = document.createElement('script'); sc.src = 'msgreader.min.js?v=3.51'; sc.onload = ok; sc.onerror = () => ng(new Error('メール読み取り部品を読み込めません')); document.head.appendChild(sc); });
+  await new Promise((ok, ng) => { const sc = document.createElement('script'); sc.src = 'msgreader.min.js?v=3.52'; sc.onload = ok; sc.onerror = () => ng(new Error('メール読み取り部品を読み込めません')); document.head.appendChild(sc); });
   return window.LeenaiMsg;
 }
 // .eml (MIME) の件名・本文を取り出す (text/plain 優先、無ければ text/html)
@@ -3948,7 +3967,8 @@ LEENAI.init({
   sys: 'B-03',
   // v3.19: 名称変更 — 旧) P/O 発注ツール → BKG案内用メール (画面には旧名を表示しない)
   name: 'BKG案内用メール',
-  version: '3.51',   // v3.51: 文字認識の誤り (搬→拓・此) でも 返信票の表を読む
+  version: '3.52',   // v3.52: 検索とブッキング情報を上に固定・ブッキング情報を 1 行に
+  // v3.51: 文字認識の誤り (搬→拓・此) でも 返信票の表を読む
   // v3.50: 文字認識に 精度の高い日本語データ (best_int) を使う・読めなかったときは読み取った文字を表示
   // v3.49: メールの添付 PDF (ドロップ・自動検索) も 画像なら文字認識
   // v3.48: 画像の PDF を文字認識で読む (日本通運 返信票)・書類に無い欄は赤く「情報なし」
