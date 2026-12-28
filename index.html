@@ -59,7 +59,7 @@ body{font-family:'Segoe UI','Noto Sans JP',sans-serif;background:var(--bg);color
 #app:not(.landing) #bkgSearchCard #searchBtn{padding:7px 20px;}
 #bkgSharedCard{padding:10px 14px;}
 #bkgSharedCard .card-title{margin-bottom:6px;}
-#bkgSharedGrid{grid-template-columns:repeat(9,minmax(0,1fr));gap:6px;}
+#bkgSharedGrid{grid-template-columns:repeat(10,minmax(0,1fr));gap:6px;}
 #bkgSharedGrid .info-item{padding:6px 8px;min-width:0;}
 #bkgSharedGrid .info-label{font-size:9.5px;letter-spacing:.3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 #bkgSharedGrid .info-value{font-size:12px;line-height:1.35;overflow-wrap:anywhere;}
@@ -810,9 +810,9 @@ function paintSharedBkg() {
   const d = sharedBkgData();
   if (d === 'KEEP') return;
   if (!d) { card.classList.add('hidden'); card.dataset.bkg = ''; paintContracts(''); return; }
-  // v3.43: ブッキング情報に I/V No. を追加
+  // v3.43: ブッキング情報に I/V No. を追加 / v3.55: POL と POD を別の欄に (1 行で見やすく)
   const html = [
-    ['BKG No.', d.bkgNo, 'accent'], ['I/V No.', d.ivNo, ''], ['船社', d.carrier, ''], ['本船名', d.ship, ''], ['POL → POD', `${d.pol||''} → ${d.pod||''}`, ''],
+    ['BKG No.', d.bkgNo, 'accent'], ['I/V No.', d.ivNo, ''], ['船社', d.carrier, ''], ['本船名', d.ship, ''], ['POL', d.pol, ''], ['POD', d.pod, ''],
     ['CY OPEN', d.open, ''], ['CY CUT', d.cut, 'warn'], ['ETD', d.etd, ''], ['CT 総本数', `${d.ct||0} 本`, 'ok'],
   ].map(([l,v,c]) => `<div class="info-item"><div class="info-label">${l}</div><div class="info-value ${c}">${escH(v)||'—'}</div></div>`).join('');
   const grid = document.getElementById('bkgSharedGrid');
@@ -1825,7 +1825,7 @@ function onPkDrop(ev) { ev.preventDefault(); document.getElementById('pkDrop').c
 // v3.46: メールファイル (.msg = Outlook からドラッグ / .eml) も読む。PDF は従来どおり
 async function loadMsgReader() {
   if (window.LeenaiMsg) return window.LeenaiMsg;
-  await new Promise((ok, ng) => { const sc = document.createElement('script'); sc.src = 'msgreader.min.js?v=3.54'; sc.onload = ok; sc.onerror = () => ng(new Error('メール読み取り部品を読み込めません')); document.head.appendChild(sc); });
+  await new Promise((ok, ng) => { const sc = document.createElement('script'); sc.src = 'msgreader.min.js?v=3.55'; sc.onload = ok; sc.onerror = () => ng(new Error('メール読み取り部品を読み込めません')); document.head.appendChild(sc); });
   return window.LeenaiMsg;
 }
 // .eml (MIME) の件名・本文を取り出す (text/plain 優先、無ければ text/html)
@@ -3970,7 +3970,8 @@ LEENAI.init({
   sys: 'B-03',
   // v3.19: 名称変更 — 旧) P/O 発注ツール → BKG案内用メール (画面には旧名を表示しない)
   name: 'BKG案内用メール',
-  version: '3.54',   // v3.54: 受付番号と引取番号を両方読む (両方あれば「受付 X / 引取 Y」)・欄の名前を 受付番号・引取番号 に
+  version: '3.55',   // v3.55: ブッキング情報の POL と POD を別の欄に
+  // v3.54: 受付番号と引取番号を両方読む (両方あれば「受付 X / 引取 Y」)・欄の名前を 受付番号・引取番号 に
   // v3.53: 「引取番号」(第一港運 など) を受付番号として読む
   // v3.52: 検索とブッキング情報を上に固定・ブッキング情報を 1 行に
   // v3.51: 文字認識の誤り (搬→拓・此) でも 返信票の表を読む
