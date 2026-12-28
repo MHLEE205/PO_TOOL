@@ -74,6 +74,8 @@ body{font-family:'Segoe UI','Noto Sans JP',sans-serif;background:var(--bg);color
 .pk-drop:hover,.pk-drop.over{border-color:var(--accent);color:var(--accent);background:rgba(15,108,189,.05);}
 .pk-note{margin-top:8px;font-size:11px;color:var(--text3);}
 .pk-note .w{color:var(--warn);font-weight:700;}
+.pk-det summary{cursor:pointer;list-style:none;} .pk-det summary::-webkit-details-marker{display:none;}
+.pk-more{margin-left:6px;font-size:10px;color:var(--accent);text-decoration:underline;} .pk-det[open] .pk-more{display:none;}
 .pk-src{margin-top:3px;padding-left:10px;border-left:2px solid var(--border);color:var(--text2);} .pk-src b{color:var(--text);}
 /* v3.29: 通関会社画面の STEP 1 は 表示/非表示 (既定は非表示) */
 .b1-toggle{margin-left:auto;border:1px solid var(--border);background:var(--surface2);color:var(--text2);border-radius:8px;padding:3px 12px;font-size:11px;font-weight:600;cursor:pointer;text-transform:none;letter-spacing:0;}
@@ -1630,9 +1632,11 @@ async function autoPickupFromMail(bkgNo) {
         `メール「${escH(x.m.subject || '')}」 ${escH(pkFmtDt(x.m.receivedDateTime))} 受信 / ${escH(x.m.from?.emailAddress?.address || '')} / ` +
         `メール内の BKG: <b>${escH(b)}</b> ${ok ? '✅ 一致' : '<span class="w">⚠️ 不一致</span>'}</div>`;
     };
-    pkNote(`📧 メールから自動入力 (検索した BKG: <b>${escH(bkgNo)}</b>)` + (warns.length ? ` <span class="w">⚠️ ${escH(warns.join(' / '))}</span>` : '') +
+    // v3.42: 普段は 1 行だけ。読んだメールの詳細は「詳細」を押したときだけ表示
+    pkNote(`<details class="pk-det"><summary>📧 メールから自動入力 (検索した BKG: <b>${escH(bkgNo)}</b>)` +
+      (warns.length ? ` <span class="w">⚠️ ${escH(warns.join(' / '))}</span>` : '') + ` <span class="pk-more">詳細</span></summary>` +
       srcLine('搬出場所', loc) + srcLine('受付番号', no) + srcLine('搬出予定日', dt) +
-      `<div style="margin-top:2px;">※ 違う場合は 書き直してください (手で入れた値は 上書きしません)</div>`);
+      `<div style="margin-top:2px;">※ 違う場合は 書き直してください (手で入れた値は 上書きしません)</div></details>`);
   } catch (e) {
     if (S.pkDone === bkgNo) pkNote('メールの確認に失敗しました (' + escH(e.message) + ') — 手入力 または PDF をドロップ');
   }
@@ -3739,7 +3743,8 @@ LEENAI.init({
   sys: 'B-03',
   // v3.19: 名称変更 — 旧) P/O 発注ツール → BKG案内用メール (画面には旧名を表示しない)
   name: 'BKG案内用メール',
-  version: '3.41',   // v3.41: 搬出回答 — BKG 完全一致 (書類の BKG 欄も照合)・欄ごとに読んだメールと BKG を表示
+  version: '3.42',   // v3.42: 自動入力の詳細 (読んだメール) は普段は隠す (「詳細」で表示)
+  // v3.41: 搬出回答 — BKG 完全一致 (書類の BKG 欄も照合)・欄ごとに読んだメールと BKG を表示
   // v3.40: 搬出回答メールは BKG 番号がそのまま入っているものだけ使う (別 BKG のメールで自動入力していた)
   // v3.39: 搬出回答メールの検索 — BKG + キーワードで探す (関連メールが多い BKG で見つからなかった)
   // v3.38: 空コンテナ搬出場所・受付番号・搬出予定日 を 担当者のメール / ドロップした PDF から自動入力
