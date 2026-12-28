@@ -423,10 +423,10 @@ body{font-family:'Segoe UI','Noto Sans JP',sans-serif;background:var(--bg);color
           <input class="manual-input" id="hanoShukutsuyobi" style="width:160px;" placeholder="例: 2026/04/22" oninput="onManualInput(this)">
         </div>
         <!-- v3.38: FAX・メールの PDF をドロップして読む -->
-        <label class="pk-drop" id="pkDrop" title="FAX やメールを PDF にしたものをここにドロップ (またはクリックして選択)"
+        <label class="pk-drop" id="pkDrop" title="Outlook のメール (そのままドラッグ) や FAX の PDF をここにドロップ (またはクリックして選択)"
           ondragover="event.preventDefault();this.classList.add('over')" ondragleave="this.classList.remove('over')" ondrop="onPkDrop(event)">
-          📄 PDF をドロップ<br><small>FAX・メール</small>
-          <input type="file" accept="application/pdf" style="display:none" onchange="onPkFile(this.files&&this.files[0]);this.value=''">
+          📧 メール / PDF をドロップ<br><small>Outlook のメール・FAX の PDF</small>
+          <input type="file" accept="application/pdf,.pdf,.msg,.eml,message/rfc822" style="display:none" onchange="onPkFile(this.files&&this.files[0]);this.value=''">
         </label>
       </div>
       <div class="pk-note" id="pkNote"></div>
@@ -1552,6 +1552,8 @@ function parsePickupText(text, subject, fromPdf) {
     || ((sj.match(/BOOKING番号\s*:\s*([A-Z0-9][A-Z0-9\-]{5,})/i) || [])[1] || '');
   return { no, date, loc, locWeak, kind, bkgIn: bkgIn.toUpperCase() };
 }
+// v3.46: ONE の OWPU メール — 最終情報は「確定」メールにあるので「受付」メールは使わない
+function pkIsOwpu(subject, from) { return /OWPU/i.test(String(subject || '')) || /one-wpu\.com$/i.test(String(from || '')); }
 // v3.41: BKG 番号が「そのまま」入っているか (前後が英数字なら別の番号とみなす)
 function pkHasBkgExact(text, bkgNo) {
   const k = String(bkgNo || '').trim().toUpperCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -1615,7 +1617,8 @@ async function autoPickupFromMail(bkgNo) {
     if (!list.length) { pkNote('空コンテナ搬出の回答メールは見つかりませんでした (手入力 または PDF をドロップ)'); return; }
     // 書類の BKG 欄が別の番号なら使わない
     const parsed = list.map(m => ({ m, v: parsePickupText(m.body?.content || '', m.subject) }))
-      .filter(x => !x.v.bkgIn || x.v.bkgIn === bkgNo.toUpperCase());
+      .filter(x => !x.v.bkgIn || x.v.bkgIn === bkgNo.toUpperCase())
+      .filter(x => !(pkIsOwpu(x.m.subject, x.m.from?.emailAddress?.address) && x.v.kind === 'accept'));   // v3.46: OWPU は「確定」だけ (「受付」は使わない)
     if (!parsed.length) { pkNote('空コンテナ搬出の回答メールは見つかりませんでした (BKG ' + escH(bkgNo) + ' と完全一致するもの)'); return; }
     const latest = parsed[0];
     const live = parsed.filter(x => x.v.kind !== 'cancel');
@@ -1656,35 +1659,85 @@ async function loadPdfJs() {
   return window.pdfjsLib;
 }
 function onPkDrop(ev) { ev.preventDefault(); document.getElementById('pkDrop').classList.remove('over'); const f = ev.dataTransfer?.files?.[0]; if (f) onPkFile(f); }
+// v3.46: メールファイル (.msg = Outlook からドラッグ / .eml) も読む。PDF は従来どおり
+async function loadMsgReader() {
+  if (window.LeenaiMsg) return window.LeenaiMsg;
+  await new Promise((ok, ng) => { const sc = document.createElement('script'); sc.src = 'msgreader.min.js?v=3.46'; sc.onload = ok; sc.onerror = () => ng(new Error('メール読み取り部品を読み込めません')); document.head.appendChild(sc); });
+  return window.LeenaiMsg;
+}
+// .eml (MIME) の件名・本文を取り出す (text/plain 優先、無ければ text/html)
+function pkDecodeBytes(bytes, cs) { try { return new TextDecoder(String(cs || 'utf-8').toLowerCase()).decode(bytes); } catch (e) { return new TextDecoder('utf-8').decode(bytes); } }
+function pkB64(str) { const bin = atob(String(str).replace(/\s+/g, '')); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
+function pkQP(str) { const out = []; const t = String(str).replace(/=\r?\n/g, ''); for (let i = 0; i < t.length; i++) { if (t[i] === '=' && /^[0-9A-F]{2}$/i.test(t.substr(i + 1, 2))) { out.push(parseInt(t.substr(i + 1, 2), 16)); i += 2; } else out.push(t.charCodeAt(i) & 0xff); } return new Uint8Array(out); }
+function pkMimeWord(h) { return String(h || '').replace(/=\?([^?]+)\?([BQ])\?([^?]*)\?=/gi, (m, cs, enc, txt) => pkDecodeBytes(enc.toUpperCase() === 'B' ? pkB64(txt) : pkQP(txt.replace(/_/g, ' ')), cs)).replace(/\?=\s+=\?/g, ''); }
+function parseEml(raw) {
+  const split = t => { const i = t.search(/\r?\n\r?\n/); return i < 0 ? [t, ''] : [t.slice(0, i), t.slice(i).replace(/^\r?\n\r?\n/, '')]; };
+  const hdr = (h, name) => { const m = h.replace(/\r?\n[ \t]+/g, ' ').match(new RegExp('^' + name + ':\\s*(.*)$', 'im')); return m ? m[1].trim() : ''; };
+  const [h0] = split(raw);
+  const out = { subject: pkMimeWord(hdr(h0, 'Subject')), from: (hdr(h0, 'From').match(/[\w.+-]+@[\w.-]+/) || [''])[0], date: hdr(h0, 'Date'), plain: '', html: '' };
+  const walk = (part) => {
+    const [h, body] = split(part);
+    const ct = hdr(h, 'Content-Type') || 'text/plain';
+    const bm = ct.match(/boundary="?([^";]+)"?/i);
+    if (/multipart\//i.test(ct) && bm) { body.split('--' + bm[1]).slice(1).forEach(p => { if (!/^--/.test(p)) walk(p.replace(/^\r?\n/, '')); }); return; }
+    const cs = (ct.match(/charset="?([^";]+)"?/i) || [, 'utf-8'])[1];
+    const te = hdr(h, 'Content-Transfer-Encoding').toLowerCase();
+    const bytes = te === 'base64' ? pkB64(body) : te === 'quoted-printable' ? pkQP(body) : Uint8Array.from(body, c => c.charCodeAt(0) & 0xff);
+    const text = pkDecodeBytes(bytes, cs);
+    if (/text\/plain/i.test(ct) && !out.plain) out.plain = text; else if (/text\/html/i.test(ct) && !out.html) out.html = text;
+  };
+  walk(raw);
+  out.body = out.plain || out.html;
+  return out;
+}
 async function onPkFile(file) {
   if (!file) return;
-  if (!/\.pdf$/i.test(file.name || '') && file.type !== 'application/pdf') {
-    pkNote('<span class="w">⚠️ PDF ファイルではありません (' + escH(file.name || '') + ') — Outlook のメールは「印刷 → PDF に保存」してからドロップしてください</span>'); return;
-  }
   const bkgNo = String(S.currentBooking?.cr49f_booking_no || '').trim();
-  pkNote('<span class="spinner"></span> PDF を読み込み中...');
+  const name = String(file.name || '');
+  const isMsg = /\.msg$/i.test(name), isEml = /\.eml$/i.test(name) || file.type === 'message/rfc822';
+  const isPdf = /\.pdf$/i.test(name) || file.type === 'application/pdf';
+  if (!isMsg && !isEml && !isPdf) { pkNote('<span class="w">⚠️ 読めないファイルです (' + escH(name) + ') — メール (.msg / .eml) か PDF をドロップしてください</span>'); return; }
+  pkNote('<span class="spinner"></span> ' + (isPdf ? 'PDF' : 'メール') + ' を読み込み中...');
   try {
-    const lib = await loadPdfJs();
-    const pdf = await lib.getDocument({ data: await file.arrayBuffer() }).promise;
-    let text = '';
-    for (let i = 1; i <= Math.min(pdf.numPages, 5); i++) {
-      const tc = await (await pdf.getPage(i)).getTextContent();
-      let lastY = null;
-      tc.items.forEach(it => { const y = Math.round(it.transform[5]); text += (lastY !== null && Math.abs(y - lastY) > 2 ? '\n' : '') + it.str; lastY = y; });
-      text += '\n';
+    let text = '', subject = '', from = '', date = '', fromPdf = false;
+    if (isMsg) {
+      const r = (await loadMsgReader()).read(await file.arrayBuffer());
+      text = r.body; subject = r.subject; from = r.from; date = r.date;
+    } else if (isEml) {
+      const raw = new TextDecoder('latin1').decode(await file.arrayBuffer());
+      const r = parseEml(raw); text = r.body; subject = r.subject; from = r.from; date = r.date;
+    } else {
+      fromPdf = true;
+      const lib = await loadPdfJs();
+      const pdf = await lib.getDocument({ data: await file.arrayBuffer() }).promise;
+      for (let i = 1; i <= Math.min(pdf.numPages, 5); i++) {
+        const tc = await (await pdf.getPage(i)).getTextContent();
+        let lastY = null;
+        tc.items.forEach(it => { const y = Math.round(it.transform[5]); text += (lastY !== null && Math.abs(y - lastY) > 2 ? '\n' : '') + it.str; lastY = y; });
+        text += '\n';
+      }
+      if (text.replace(/\s/g, '').length < 20) { pkNote('<span class="w">⚠️ この PDF は文字が入っていない (スキャン画像) ため読めません — 手入力してください</span>'); return; }
     }
-    if (text.replace(/\s/g, '').length < 20) { pkNote('<span class="w">⚠️ この PDF は文字が入っていない (スキャン画像) ため読めません — 手入力してください</span>'); return; }
-    const v = parsePickupText(text, '', true);
-    const bkgOk = !bkgNo || pkHasBkgExact(text.replace(/[ \t]+/g, ''), bkgNo);
-    if (!v.loc && !v.no && !v.date) { pkNote('<span class="w">⚠️ PDF から 搬出場所・受付番号・搬出予定日 を読めませんでした</span>'); return; }
-    // PDF は担当者が選んだものなので、自動入力の欄は入れ替える (手で入れた欄は残す)
-    pkFill(bkgNo, v, 'PDF: ' + file.name);
-    const pdfB = v.bkgIn || (bkgOk ? bkgNo.toUpperCase() : '');
-    pkNote(`📄 PDF から自動入力: ${escH(file.name)} (検索した BKG: <b>${escH(bkgNo)}</b> / PDF 内の BKG: <b>${escH(pdfB || '—')}</b> ${pdfB && pdfB === bkgNo.toUpperCase() ? '✅ 一致' : '<span class="w">⚠️ 不一致 — 内容を確認してください</span>'})` +
-      (v.kind === 'cancel' ? ' <span class="w">⚠️ キャンセルの書類です</span>' : ''));
+    const v = parsePickupText(text, subject, fromPdf);
+    if (pkIsOwpu(subject || text.slice(0, 400), from) && v.kind === 'accept') {
+      pkNote('<span class="w">⚠️ OWPU の「受付」メールです — 最終情報は「確定」メールにあるので 使いません (確定メールをドロップしてください)</span>'); return;
+    }
+    const bkgOk = !bkgNo || pkHasBkgExact(String(subject) + '\n' + text.replace(/[ \t]+/g, ''), bkgNo);
+    if (!v.loc && !v.no && !v.date) { pkNote('<span class="w">⚠️ ' + escH(name) + ' から 搬出場所・受付番号・搬出予定日 を読めませんでした</span>'); return; }
+    const docB = v.bkgIn || (bkgOk ? bkgNo.toUpperCase() : '');
+    if (docB && bkgNo && docB !== bkgNo.toUpperCase()) {
+      pkNote(`<span class="w">⚠️ 別の BKG の書類です (検索した BKG: ${escH(bkgNo)} / 書類の BKG: ${escH(docB)}) — 入力しませんでした</span>`); return;
+    }
+    // ドロップしたものは担当者が選んだものなので、自動入力の欄は入れ替える (手で入れた欄は残す)
+    pkClearOldAuto(bkgNo);
+    pkFill(bkgNo, v, (isPdf ? 'PDF: ' : 'メール: ') + (subject || name));
+    const kindTxt = isPdf ? '📄 PDF' : '📧 メールファイル';
+    pkNote(`<details class="pk-det"><summary>${kindTxt} から自動入力 (検索した BKG: <b>${escH(bkgNo)}</b> / 書類の BKG: <b>${escH(docB || '—')}</b> ${docB ? '✅ 一致' : '<span class="w">⚠️ BKG が見つかりません — 内容を確認してください</span>'})` +
+      (v.kind === 'cancel' ? ' <span class="w">⚠️ キャンセルの書類です</span>' : '') + ` <span class="pk-more">詳細</span></summary>` +
+      `<div class="pk-src">${escH(subject || name)}${date ? ' / ' + escH(String(date)) : ''}${from ? ' / ' + escH(from) : ''}</div>` +
+      `<div class="pk-src">搬出場所: <b>${escH(v.loc || '—')}</b> / 受付番号: <b>${escH(v.no || '—')}</b> / 搬出予定日: <b>${escH(v.date || '—')}</b></div></details>`);
   } catch (e) {
-    pkNote('<span class="w">⚠️ PDF を読めませんでした (' + escH(e.message) + ')' +
-      (/Invalid PDF|PDF structure|file type/i.test(e.message) ? ' — PDF ファイルではないようです。Outlook のメールを直接ドロップした場合は、いったん「印刷 → PDF に保存」してからドロップしてください' : '') + '</span>');
+    pkNote('<span class="w">⚠️ 読めませんでした (' + escH(e.message) + ')</span>');
   }
 }
 
@@ -3750,7 +3803,8 @@ LEENAI.init({
   sys: 'B-03',
   // v3.19: 名称変更 — 旧) P/O 発注ツール → BKG案内用メール (画面には旧名を表示しない)
   name: 'BKG案内用メール',
-  version: '3.45',   // v3.45: 搬出回答メールの検索式を修正 (全体を "…" で囲む・件名検索を追加)
+  version: '3.46',   // v3.46: Outlook のメール (.msg / .eml) をドロップして読む・OWPU は「確定」メールだけ使う
+  // v3.45: 搬出回答メールの検索式を修正 (全体を "…" で囲む・件名検索を追加)
   // v3.44: 最初の画面のアイコンを検索カードの下に並べる (エラー表示で重ならない)
   // v3.43: ブッキング情報に I/V No. を表示
   // v3.42: 自動入力の詳細 (読んだメール) は普段は隠す (「詳細」で表示)
