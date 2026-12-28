@@ -1523,9 +1523,10 @@ function onManualInput(el) { el.classList.toggle('filled', !!el.value.trim()); e
 // メール: BKG を検索したとき、その担当者 本人の メールボックス (全フォルダ) から 同じ BKG の 搬出申込 回答メールを探して読む
 // 対応している形: ONE (OWPU)・三井倉庫 (Power-T)・三井神戸 (ピックアップオーダー確定)。他の形も 【搬出場所】 / ＊ピック場所： などの見出しがあれば読む
 // 入力済みの欄 (手で入れた値) は上書きしない。COMPASS には書かない
-const PK_SUBJ_RE = /空コンテナ|ピックアップ|PICK\s*-?UP|搬出申込|Power-T|OWPU/i;
+const PK_SUBJ_RE = /空コンテナ|空バン|ピックアップ|ピック指示|PICK\s*-?UP|PICK指示|搬出申込|Power-T|OWPU/i;   // v3.47: 空バンピック指示書 (東京国際埠頭) も
 function pkNorm(t) {
-  return String(t || '').replace(/\r/g, '').replace(/[：︓]/g, ':').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\u3000/g, ' ');
+  // v3.47: NFKC で 全角英数・記号を半角に (Ｄ突 → D突)
+  return String(t || '').normalize('NFKC').replace(/\r/g, '').replace(/[：︓]/g, ':').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\u3000/g, ' ');
 }
 function pkDate(v) {
   const m = String(v || '').match(/(\d{4})\s*[\/\-.年]\s*(\d{1,2})\s*[\/\-.月]\s*(\d{1,2})/);
@@ -1537,18 +1538,33 @@ function parsePickupText(text, subject, fromPdf) {
   const one = (res) => { for (const re of res) { const m = t.match(re); if (m && m[1] && m[1].trim()) return m[1].trim(); } return ''; };
   let no = one([/【受付番号】\s*:\s*([0-9A-Za-z][0-9A-Za-z\-]*)/, /■\s*受付番号\s*\n\s*([0-9A-Za-z][0-9A-Za-z\-]*)/, /受付(?:番号|No\.?)\s*:\s*([0-9A-Za-z][0-9A-Za-z\-]*)/i]);
   if (!no) { const m = sj.match(/受付番号\s*:\s*([0-9A-Za-z\-]+)/); if (m) no = m[1]; }
-  const date = pkDate(one([/【搬出予定日】\s*:\s*([^\n【]+)/, /[＊*]?\s*搬出予定日\s*:\s*([^\n]+)/, /【搬出日】\s*:\s*([^\n【]+)/, /(?:ピック(?:アップ)?日|PICK\s*UP\s*DATE)\s*:\s*([^\n]+)/i]));
+  let date = pkDate(one([/【搬出予定日】\s*:\s*([^\n【]+)/, /[＊*]?\s*搬出予定日\s*:\s*([^\n]+)/, /【搬出日】\s*:\s*([^\n【]+)/, /(?:ピック(?:アップ)?日|PICK\s*UP\s*DATE)\s*:\s*([^\n]+)/i]));
   let loc = one([/【搬出場所】\s*:\s*(.+?)(?=\s*【|\s{2,}|\n|$)/, /[＊*]?\s*ピック(?:アップ)?場所\s*:\s*([^\n]+)/, /(?:空コンテナ)?搬出(?:場所|CY|先)\s*:\s*([^\n【]+)/]);
+  // v3.47: 表の形の書類 (東京国際埠頭 空バンPICK指示書 など) — 見出し行の下の行に値がある
+  if (!no || !date) {
+    const lines = t.split('\n');
+    const hi = lines.findIndex(l => /搬出番号/.test(l) && /(引取日|搬出日|ピック日)/.test(l));
+    if (hi >= 0) {
+      const vals = lines.slice(hi + 1, hi + 12).filter(l => /^\s*\d+\s+\S/.test(l));
+      if (vals.length) {
+        const nos = vals.map(l => (l.match(/^\s*\d+\s+(\d{4,}[0-9A-Za-z\-]*)\s/) || [])[1]).filter(Boolean);
+        const dts = vals.map(l => pkDate(l)).filter(Boolean);
+        if (!no && nos.length) no = [...new Set(nos)].join(' / ');
+        if (!date && dts.length) date = dts[0];
+      }
+    }
+  }
+  if (!loc) loc = one([/ピックアップ場所\s*:?\s*(.+?)(?=\s{3,}|\s*REF\b|\n|$)/]);
   let locWeak = false;
   if (!loc) { loc = one([/【ターミナル】\s*:\s*([^\n【]+)/]); locWeak = !!loc; }   // Power-T の申込完了 (確定前)
-  loc = loc.replace(/\s+/g, ' ').trim();
+  loc = loc.replace(/\s+/g, ' ').replace(/\(\s+/g, '(').replace(/\s+\)/g, ')').trim();
   if (fromPdf) loc = loc.replace(/\s+(?=[\u3000-\u9fff])|(?<=[\u3000-\u9fff])\s+/g, '');   // PDF の文字間の余分な空白 (NYK 大井 VP → NYK大井VP)
   // 種類: 件名があれば件名で、無ければ (PDF) 本文の決まり文句で判断 (本文の「確定メール（CONFIRMATION MAIL)」は確定ではない)
-  const kindOf = x => /キャンセル/.test(x) ? 'cancel' : /確定/.test(x) ? 'confirm' : /完了|受付|申込/.test(x) ? 'accept' : '';
+  const kindOf = x => /キャンセル/.test(x) ? 'cancel' : /確定|指示書/.test(x) ? 'confirm' : /完了|受付|申込/.test(x) ? 'accept' : '';
   const kind = sj.trim() ? kindOf(sj)
     : (/キャンセル/.test(t.slice(0, 600)) ? 'cancel' : /搬出場所が確定|確定(?:致|いた)しました/.test(t) ? 'confirm' : /申込み?(?:完了|を受け付け)|受付(?:致|いた)しました/.test(t) ? 'accept' : '');
   // v3.41: 書類に書かれている BKG 番号 (二重チェック用)
-  const bkgIn = one([/【BKG#?】\s*:\s*([A-Z0-9][A-Z0-9\-]{5,})/i, /【Booking番号】\s*:\s*([A-Z0-9][A-Z0-9\-]{5,})/i, /[＊*]?\s*ブッキング番号\s*:\s*([A-Z0-9][A-Z0-9\-]{5,})/, /BOOKING\s*(?:番号|NO\.?)\s*:\s*([A-Z0-9][A-Z0-9\-]{5,})/i])
+  const bkgIn = one([/【BKG#?】\s*:\s*([A-Z0-9][A-Z0-9\-]{5,})/i, /ブッキング番号\s*:?\s*([A-Z0-9][A-Z0-9\-]{5,})/, /【Booking番号】\s*:\s*([A-Z0-9][A-Z0-9\-]{5,})/i, /[＊*]?\s*ブッキング番号\s*:\s*([A-Z0-9][A-Z0-9\-]{5,})/, /BOOKING\s*(?:番号|NO\.?)\s*:\s*([A-Z0-9][A-Z0-9\-]{5,})/i])
     || ((sj.match(/BOOKING番号\s*:\s*([A-Z0-9][A-Z0-9\-]{5,})/i) || [])[1] || '');
   return { no, date, loc, locWeak, kind, bkgIn: bkgIn.toUpperCase() };
 }
@@ -1600,7 +1616,7 @@ async function autoPickupFromMail(bkgNo) {
     const qs = [`"subject:${bkgNo}"`, `"${bkgNo} 空コンテナ"`, `"${bkgNo} ピックアップ"`, `"${bkgNo} 搬出"`, `"${bkgNo}"`];
     const seen = {}, all = [];
     for (const q of qs) {
-      const url = `https://graph.microsoft.com/v1.0/me/messages?$search=${encodeURIComponent(q)}&$top=100&$select=id,subject,from,receivedDateTime,body`;
+      const url = `https://graph.microsoft.com/v1.0/me/messages?$search=${encodeURIComponent(q)}&$top=100&$select=id,subject,from,receivedDateTime,body,hasAttachments`;
       const res = await fetch(url, { headers: { Authorization: 'Bearer ' + tok, Prefer: 'outlook.body-content-type="text"' } });
       if (!res.ok) throw new Error('HTTP ' + res.status);
       ((await res.json()).value || []).forEach(m => { if (!seen[m.id]) { seen[m.id] = 1; all.push(m); } });
@@ -1615,6 +1631,18 @@ async function autoPickupFromMail(bkgNo) {
       .sort((a, b) => String(b.receivedDateTime).localeCompare(String(a.receivedDateTime)));
     if (S.pkDone !== bkgNo) return;
     if (!list.length) { pkNote('空コンテナ搬出の回答メールは見つかりませんでした (手入力 または PDF をドロップ)'); return; }
+    // v3.47: 添付の PDF (空バンPICK指示書 など) も読んで本文に足す — 新しい順に 5 通まで
+    for (const m of list.filter(x => x.hasAttachments).slice(0, 5)) {
+      try {
+        const ar = await fetch(`https://graph.microsoft.com/v1.0/me/messages/${m.id}/attachments?$select=id,name,contentType,size`, { headers: { Authorization: 'Bearer ' + tok } });
+        if (!ar.ok) continue;
+        for (const a of ((await ar.json()).value || []).filter(a => pkIsPdfName(a.name) && (a.size || 0) < 3e6).slice(0, 2)) {
+          const br = await fetch(`https://graph.microsoft.com/v1.0/me/messages/${m.id}/attachments/${a.id}/$value`, { headers: { Authorization: 'Bearer ' + tok } });
+          if (br.ok) m.body = { content: String(m.body?.content || '') + '\n' + await pkPdfText(await br.arrayBuffer()) };
+        }
+      } catch (e) { console.warn('添付 PDF 読み取り失敗:', e.message); }
+    }
+    if (S.pkDone !== bkgNo) return;
     // 書類の BKG 欄が別の番号なら使わない
     const parsed = list.map(m => ({ m, v: parsePickupText(m.body?.content || '', m.subject) }))
       .filter(x => !x.v.bkgIn || x.v.bkgIn === bkgNo.toUpperCase())
@@ -1658,11 +1686,44 @@ async function loadPdfJs() {
   window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
   return window.pdfjsLib;
 }
+// v3.47: PDF の文字を行ごとに取り出す
+//  - ページの回転 (横向きの書類) を反映した座標で並べる
+//  - 同じ行の文字の間は 空白で区切る (表の値がくっつかないように)
+//  - 太字のために同じ文字を重ねて書いたものは 1 つにまとめる
+async function pkPdfText(data) {
+  const lib = await loadPdfJs();
+  const pdf = await lib.getDocument({ data }).promise;
+  let text = '';
+  for (let i = 1; i <= Math.min(pdf.numPages, 5); i++) {
+    const page = await pdf.getPage(i);
+    const vp = page.getViewport({ scale: 1 });
+    const tc = await page.getTextContent();
+    const seen = {}, rows = [];
+    tc.items.forEach(it => {
+      if (!it.str || !it.str.trim()) return;
+      const m = lib.Util.transform(vp.transform, it.transform);
+      const x = m[4], y = m[5], h = Math.hypot(m[2], m[3]) || 10;
+      const key = Math.round(x) + ',' + Math.round(y) + ',' + it.str;
+      if (seen[key]) return; seen[key] = 1;
+      let r = rows.find(r => Math.abs(r.y - y) <= Math.max(3, h * 0.35));
+      if (!r) { r = { y, items: [] }; rows.push(r); }
+      r.items.push({ x, s: it.str, w: (it.width || 0) * (Math.hypot(m[0], m[1]) / (Math.hypot(it.transform[0], it.transform[1]) || 1)) });
+    });
+    rows.sort((a, b) => a.y - b.y).forEach(r => {
+      r.items.sort((a, b) => a.x - b.x);
+      let line = '', end = null;
+      r.items.forEach(it => { if (end !== null) line += (it.x - end > 8 ? '   ' : it.x - end > 1.5 ? ' ' : ''); line += it.s; end = it.x + it.w; });
+      text += line + '\n';
+    });
+  }
+  return text;
+}
+const pkIsPdfName = n => /\.pdf$/i.test(String(n || ''));
 function onPkDrop(ev) { ev.preventDefault(); document.getElementById('pkDrop').classList.remove('over'); const f = ev.dataTransfer?.files?.[0]; if (f) onPkFile(f); }
 // v3.46: メールファイル (.msg = Outlook からドラッグ / .eml) も読む。PDF は従来どおり
 async function loadMsgReader() {
   if (window.LeenaiMsg) return window.LeenaiMsg;
-  await new Promise((ok, ng) => { const sc = document.createElement('script'); sc.src = 'msgreader.min.js?v=3.46'; sc.onload = ok; sc.onerror = () => ng(new Error('メール読み取り部品を読み込めません')); document.head.appendChild(sc); });
+  await new Promise((ok, ng) => { const sc = document.createElement('script'); sc.src = 'msgreader.min.js?v=3.47'; sc.onload = ok; sc.onerror = () => ng(new Error('メール読み取り部品を読み込めません')); document.head.appendChild(sc); });
   return window.LeenaiMsg;
 }
 // .eml (MIME) の件名・本文を取り出す (text/plain 優先、無ければ text/html)
@@ -1703,19 +1764,16 @@ async function onPkFile(file) {
     if (isMsg) {
       const r = (await loadMsgReader()).read(await file.arrayBuffer());
       text = r.body; subject = r.subject; from = r.from; date = r.date;
+      // v3.47: 添付の PDF も読む (空バンPICK指示書 など)
+      for (const a of (r.attachments || []).filter(a => pkIsPdfName(a.name)).slice(0, 3)) {
+        try { text += '\n' + await pkPdfText(a.data); } catch (e) { console.warn('添付 PDF 読み取り失敗:', a.name, e.message); }
+      }
     } else if (isEml) {
       const raw = new TextDecoder('latin1').decode(await file.arrayBuffer());
       const r = parseEml(raw); text = r.body; subject = r.subject; from = r.from; date = r.date;
     } else {
       fromPdf = true;
-      const lib = await loadPdfJs();
-      const pdf = await lib.getDocument({ data: await file.arrayBuffer() }).promise;
-      for (let i = 1; i <= Math.min(pdf.numPages, 5); i++) {
-        const tc = await (await pdf.getPage(i)).getTextContent();
-        let lastY = null;
-        tc.items.forEach(it => { const y = Math.round(it.transform[5]); text += (lastY !== null && Math.abs(y - lastY) > 2 ? '\n' : '') + it.str; lastY = y; });
-        text += '\n';
-      }
+      text = await pkPdfText(await file.arrayBuffer());
       if (text.replace(/\s/g, '').length < 20) { pkNote('<span class="w">⚠️ この PDF は文字が入っていない (スキャン画像) ため読めません — 手入力してください</span>'); return; }
     }
     const v = parsePickupText(text, subject, fromPdf);
@@ -3803,7 +3861,8 @@ LEENAI.init({
   sys: 'B-03',
   // v3.19: 名称変更 — 旧) P/O 発注ツール → BKG案内用メール (画面には旧名を表示しない)
   name: 'BKG案内用メール',
-  version: '3.46',   // v3.46: Outlook のメール (.msg / .eml) をドロップして読む・OWPU は「確定」メールだけ使う
+  version: '3.47',   // v3.47: 空バンPICK指示書 (東京国際埠頭) の表・メールの添付 PDF も読む
+  // v3.46: Outlook のメール (.msg / .eml) をドロップして読む・OWPU は「確定」メールだけ使う
   // v3.45: 搬出回答メールの検索式を修正 (全体を "…" で囲む・件名検索を追加)
   // v3.44: 最初の画面のアイコンを検索カードの下に並べる (エラー表示で重ならない)
   // v3.43: ブッキング情報に I/V No. を表示
