@@ -675,9 +675,9 @@ function switchTab(tab) {
 function sharedBkgData() {
   const aOn = !document.getElementById('resultAreaA').classList.contains('hidden') && S.currentBooking;
   const bOn = !document.getElementById('resultAreaB').classList.contains('hidden') && S.currentBkgB;
-  const fromA = () => { const k = S.currentBooking; return { bkgNo: k.cr49f_booking_no, carrier: k._carrier, ship: k.cr49f_main_ship_name || '', pol: k._pol, pod: k._pod,
+  const fromA = () => { const k = S.currentBooking; return { bkgNo: k.cr49f_booking_no, ivNo: k.cr49f_invoice_no || '', carrier: k._carrier, ship: k.cr49f_main_ship_name || '', pol: k._pol, pod: k._pod,
     open: fmtDate(k.cr49f_cy_open), cut: fmtDate(k.cr49f_cy_cut) + (k._cutAm ? ' AM' : ''), etd: fmtDate(k.cr49f_etd), ct: (S.currentContainers || []).length }; };
-  const fromB = () => { const k = S.currentBkgB; return { bkgNo: k.bkgNo, carrier: k.carrier, ship: k.shipName, pol: k.pol, pod: k.pod,
+  const fromB = () => { const k = S.currentBkgB; return { bkgNo: k.bkgNo, ivNo: k.ivNo || '', carrier: k.carrier, ship: k.shipName, pol: k.pol, pod: k.pod,
     open: k.cyOpen, cut: k.cyCut + (k.cutAm ? ' AM' : ''), etd: k.etd, ct: k.totalCt }; };
   // 検索欄の番号と同じ BKG を優先 (別の BKG の古い結果を一瞬表示しない)
   const kw = (document.getElementById('searchInput')?.value || '').trim().toUpperCase();
@@ -787,7 +787,7 @@ function paintSharedBkg() {
   if (d === 'KEEP') return;
   if (!d) { card.classList.add('hidden'); card.dataset.bkg = ''; paintContracts(''); return; }
   const html = [
-    ['BKG No.', d.bkgNo, 'accent'], ['船社', d.carrier, ''], ['本船名', d.ship, ''], ['POL → POD', `${d.pol||''} → ${d.pod||''}`, ''],
+    ['BKG No.', d.bkgNo, 'accent'], ['I/V No.', d.ivNo, ''], ['船社', d.carrier, ''],   // v3.43: I/V No. ['本船名', d.ship, ''], ['POL → POD', `${d.pol||''} → ${d.pod||''}`, ''],
     ['CY OPEN', d.open, ''], ['CY CUT', d.cut, 'warn'], ['ETD', d.etd, ''], ['CT 総本数', `${d.ct||0} 本`, 'ok'],
   ].map(([l,v,c]) => `<div class="info-item"><div class="info-label">${l}</div><div class="info-value ${c}">${escH(v)||'—'}</div></div>`).join('');
   const grid = document.getElementById('bkgSharedGrid');
@@ -3743,7 +3743,8 @@ LEENAI.init({
   sys: 'B-03',
   // v3.19: 名称変更 — 旧) P/O 発注ツール → BKG案内用メール (画面には旧名を表示しない)
   name: 'BKG案内用メール',
-  version: '3.42',   // v3.42: 自動入力の詳細 (読んだメール) は普段は隠す (「詳細」で表示)
+  version: '3.43',   // v3.43: ブッキング情報に I/V No. を表示
+  // v3.42: 自動入力の詳細 (読んだメール) は普段は隠す (「詳細」で表示)
   // v3.41: 搬出回答 — BKG 完全一致 (書類の BKG 欄も照合)・欄ごとに読んだメールと BKG を表示
   // v3.40: 搬出回答メールは BKG 番号がそのまま入っているものだけ使う (別 BKG のメールで自動入力していた)
   // v3.39: 搬出回答メールの検索 — BKG + キーワードで探す (関連メールが多い BKG で見つからなかった)
