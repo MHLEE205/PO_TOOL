@@ -110,7 +110,12 @@ body{font-family:'Segoe UI','Noto Sans JP',sans-serif;background:var(--bg);color
 /* v3.21: 最初の画面 (検索結果なし) — 検索とアイコン 3 つを画面の中央にまとめて表示 (表示のみ。検索の処理は変えない) */
 
 #app.landing #bkgSearchCard{width:100%;max-width:620px;margin:calc(50vh - 200px) auto 0;box-shadow:0 6px 24px rgba(0,0,0,.07);}
-#app.landing .side-nav{right:auto;left:50%;top:calc(50vh + 20px);transform:translateX(-50%);flex-direction:row;gap:18px;}
+/* v3.44: 最初の画面ではアイコンを固定位置ではなく 検索カードのすぐ下に並べる (エラー表示で検索カードが伸びても重ならない) */
+#app.landing > *{order:3;}
+#app.landing > .ln-header{order:0;}
+#app.landing > #sharedArea{order:1;}
+#app.landing > .side-nav{order:2;position:static;transform:none;right:auto;top:auto;margin:28px auto 0;flex-direction:row;justify-content:center;gap:18px;}
+#app.landing > .ln-footer{order:9;}
 #app.landing .side-btn{width:150px;padding:20px 8px 16px;font-size:13px;gap:10px;}
 #app.landing .side-btn .side-ico{font-size:34px;}
 @media (max-width:640px){ #app.landing .side-btn{width:100px;} }
@@ -3744,7 +3749,8 @@ LEENAI.init({
   sys: 'B-03',
   // v3.19: 名称変更 — 旧) P/O 発注ツール → BKG案内用メール (画面には旧名を表示しない)
   name: 'BKG案内用メール',
-  version: '3.43',   // v3.43: ブッキング情報に I/V No. を表示
+  version: '3.44',   // v3.44: 最初の画面のアイコンを検索カードの下に並べる (エラー表示で重ならない)
+  // v3.43: ブッキング情報に I/V No. を表示
   // v3.42: 自動入力の詳細 (読んだメール) は普段は隠す (「詳細」で表示)
   // v3.41: 搬出回答 — BKG 完全一致 (書類の BKG 欄も照合)・欄ごとに読んだメールと BKG を表示
   // v3.40: 搬出回答メールは BKG 番号がそのまま入っているものだけ使う (別 BKG のメールで自動入力していた)
